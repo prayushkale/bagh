@@ -319,9 +319,9 @@ async function bootstrap(): Promise<void> {
       orbit.update();
     } else {
       const aspect = camera.aspect;
-      const portraitDistScale = aspect < 1 ? 1 + 0.68 * (1 - aspect) : 1;
+      const portraitDistScale = aspect < 1 ? 1 + 0.85 * (1 - aspect) : 1;
       const drag = director.getDragOffsets();
-      const yaw = (aspect < 1 ? state.yaw * 0.80 : state.yaw) + drag.yaw;
+      const yaw = (aspect < 1 ? state.yaw * 0.82 : state.yaw) + drag.yaw;
       const dist = state.distance * portraitDistScale;
       const camH = Math.max(0.10, state.height + drag.pitch * 0.65);
 

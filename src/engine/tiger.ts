@@ -249,6 +249,7 @@ export async function loadBengalTiger(
     polygonOffsetUnits: 2,
   });
   velvetMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uPelageMap = { value: pelageMap };
     shader.uniforms.uChest = tigerUniforms.uChest;
     shader.uniforms.uWorldReveal = sharedUniforms.uWorldReveal;
     shader.uniforms.uWaterBounce = tigerUniforms.uWaterBounce;
@@ -302,9 +303,9 @@ export async function loadBengalTiger(
   };
 
   const bodyStrands = traceSurfaceStrands(mesh.geometry, upBind, rightBind, {
-    dsep: 0.0102,
-    step: 0.006,
-    dense: 24000,
+    dsep: 0.0088,
+    step: 0.0054,
+    dense: 32000,
     tigerAnatomyFlow: true,
     scale: faceDensityScale,
     flow: {
@@ -386,13 +387,13 @@ export async function loadBengalTiger(
   };
 
   // Visible fur strands + subtle x-ray internal energy pass
-  addFurPointsPass(bodyStrands, { gain: 1.42, dot: 0.0038 });
+  addFurPointsPass(bodyStrands, { gain: 1.56, dot: 0.0042 });
   addFurPointsPass(bodyStrands, { gain: 0.14, dot: 0.0036, hidden: true });
 
   // 3. Tapetum Lucidum Eyeshine, Whiskers, and Retractile Claw Accents
   const eyeUniforms = addFurPointsPass(features.eyes, {
     tex: 0,
-    gain: 1.75,
+    gain: 1.68,
     dot: 0.0024,
     rim: 0,
     org: 0,
@@ -400,17 +401,17 @@ export async function loadBengalTiger(
   });
   addFurPointsPass(features.whiskers, {
     tex: 0,
-    tint: 0.65,
-    gain: 2.35,
-    dot: 0.0017,
+    tint: 0.78,
+    gain: 1.85,
+    dot: 0.0019,
     rim: 0,
     org: 0,
   });
   addFurPointsPass(features.pawAccents, {
     tex: 0,
     tint: 0.35,
-    gain: 2.1,
-    dot: 0.0019,
+    gain: 2.25,
+    dot: 0.0020,
     rim: 0,
     org: 0,
   });

@@ -69,8 +69,9 @@ export const TIDEFLAT_WATER_FRAG_GLSL = /* glsl */ `
     vec2 p = vW.xz;
     float cocPx = uAperture * abs(1.0 - uFocus / vDepth);
 
-    // 1. Dual-ring tidal ripples from 250 kg paw strikes & visitor pointer disturbances
+    // 1. Dual-ring tidal ripples & submerged paw-contact Noctiluca froth corona
     float ring = 0.0;
+    float pawCorona = 0.0;
     vec2 disp = vec2(0.0);
     for (int i = 0; i < ${MAX_WATER_RIPPLES}; i++) {
       if (i >= uRipN) break;
@@ -83,9 +84,13 @@ export const TIDEFLAT_WATER_FRAG_GLSL = /* glsl */ `
       for (int k = 0; k < 2; k++) {
         float rk = R - float(k) * 0.052;
         if (rk <= 0.0) continue;
-        float wdt = 0.0045 + 0.004 * age;
-        ring += exp(-pow((dist - rk) / wdt, 2.0)) * life * (1.0 - 0.32 * float(k));
+        float wdt = 0.0048 + 0.0042 * age;
+        ring += exp(-pow((dist - rk) / wdt, 2.0)) * life * (1.0 - 0.30 * float(k));
       }
+      // Turbulent electric Noctiluca splash froth ring hugging each submerged paw strike
+      float frothNoise = wnoise(p * 34.0 + vec2(age * 2.2, -age * 1.8));
+      float frothBand = smoothstep(0.24, 0.045, dist) * smoothstep(0.02, 0.075, dist + 0.03 * frothNoise);
+      pawCorona += frothBand * (0.45 + 0.95 * smoothstep(0.32, 0.78, frothNoise)) * exp(-age * 1.65) * r.w;
       disp += (d / dist) * sin((dist - R) * 48.0) * exp(-pow((dist - R) / 0.13, 2.0)) * 0.008 * life;
     }
 
@@ -151,14 +156,15 @@ export const TIDEFLAT_WATER_FRAG_GLSL = /* glsl */ `
     float shoreE = wShore(p);
     float bankSeam = exp(-max(-shoreE, 0.0) / 0.055) * (0.5 + 0.5 * wnoise(p * 9.0 + uTime * 0.18)) * uWorldReveal;
 
-    vec3 noctilucaCyan = vec3(0.28, 0.92, 0.86);
-    vec3 electricIce = vec3(0.68, 1.0, 0.96);
-    vec3 warmEmber = vec3(1.0, 0.62, 0.20);
+    vec3 noctilucaCyan = vec3(0.20, 0.95, 0.90);
+    vec3 electricIce = vec3(0.72, 1.0, 0.98);
+    vec3 warmEmber = vec3(1.0, 0.60, 0.18);
 
-    vec3 col = noctilucaCyan * speckBri * 0.28
-             + electricIce * ring * 0.26
-             + mix(electricIce, warmEmber, step(0.982, gh)) * glint * (0.25 + pool) * 0.34
-             + noctilucaCyan * bankSeam * 0.018 * pool;
+    vec3 col = noctilucaCyan * speckBri * 0.38
+             + electricIce * ring * 0.42
+             + mix(noctilucaCyan, electricIce, 0.55) * min(pawCorona, 1.8) * 0.62
+             + mix(electricIce, warmEmber, step(0.982, gh)) * glint * (0.25 + pool) * 0.38
+             + noctilucaCyan * bankSeam * 0.024 * pool;
     col *= exp(-length(vW - cameraPosition) / 11.5);
 
     // 3. Stippled 13 cm Bengal Tiger Pugmarks flashing cold cyan & dissolving speck-by-speck over 7.5s
@@ -187,7 +193,7 @@ export const TIDEFLAT_WATER_FRAG_GLSL = /* glsl */ `
       float flash = 1.0 + 3.8 * exp(-r.z * 2.6);
       prints += mask * (dotp * keep * flash + 0.09 * max(1.0 - normAge, 0.0)) * smoothstep(0.0, 0.03, r.z) * (0.75 + 0.25 * r.w);
     }
-    col += mix(noctilucaCyan, electricIce, 0.45) * prints * 0.55;
+    col += mix(noctilucaCyan, electricIce, 0.48) * prints * 0.88;
 
     // 4. Anisotropic Planar Water Reflection distorted by tidal swell & paw ripples
     vec2 swell = vec2(
@@ -212,7 +218,7 @@ export const TIDEFLAT_WATER_FRAG_GLSL = /* glsl */ `
         refl += 0.10 * (texture2D(uRefl, ruv + vec2(-o.x, 4.5 * o.y)).rgb + texture2D(uRefl, ruv - vec2(-o.x, 4.5 * o.y)).rgb);
         refl += 0.07 * (texture2D(uRefl, ruv + vec2(0.0, 8.0 * o.y)).rgb + texture2D(uRefl, ruv - vec2(0.0, 8.0 * o.y)).rgb);
         refl += 0.07 * (texture2D(uRefl, ruv + vec2(2.0 * o.x, 0.0)).rgb + texture2D(uRefl, ruv - vec2(2.0 * o.x, 0.0)).rgb);
-        col += refl * fres * 1.12;
+        col += refl * fres * 1.55;
       }
     }
 

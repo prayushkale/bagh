@@ -804,6 +804,8 @@ export function createMangroveEcosystem(
       new THREE.ShaderMaterial({
         uniforms: {
           uMirror: shared.uMirror,
+          uTiger: wakeUniforms.uTiger,
+          uHead: headUniform,
           uBase,
         },
         vertexShader: MANGROVE_OCCLUDER_VERT_GLSL,

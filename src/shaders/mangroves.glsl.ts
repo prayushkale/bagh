@@ -55,14 +55,22 @@ export const MANGROVE_POINTS_VERT_GLSL = /* glsl */ `
       return;
     }
 
-    // Screen-space head clearance: attenuate bright mangrove specks directly overlapping the tiger's face
+    // Screen-space head & foreground body clearance: keep foreground prop-roots framing the edges without blurring over the tiger's face
     vec4 headClip = projectionMatrix * viewMatrix * vec4(uHead, 1.0);
+    vec4 bodyClip = projectionMatrix * viewMatrix * vec4(uTiger, 1.0);
     float headClear = 1.0;
     if (headClip.w > 0.05 && gl_Position.w > 0.05) {
-      vec2 dScreen = (gl_Position.xy / gl_Position.w - headClip.xy / headClip.w)
-                   * vec2(projectionMatrix[1][1] / projectionMatrix[0][0], 1.0);
-      float radScreen = 0.14 * projectionMatrix[1][1] / max(headClip.w, 0.25);
-      headClear = mix(0.28, 1.0, smoothstep(0.55 * radScreen, 1.15 * radScreen, length(dScreen)));
+      vec2 aspectVec = vec2(projectionMatrix[1][1] / projectionMatrix[0][0], 1.0);
+      vec2 dScreen = (gl_Position.xy / gl_Position.w - headClip.xy / headClip.w) * aspectVec;
+      float radScreen = 0.19 * projectionMatrix[1][1] / max(headClip.w, 0.25);
+      headClear = mix(0.10, 1.0, smoothstep(0.45 * radScreen, 1.20 * radScreen, length(dScreen)));
+
+      // If this mangrove point sits strictly BETWEEN the camera and the tiger, clear the central sightline corridor
+      if (bodyClip.w > 0.05 && depth < bodyClip.w - 0.28) {
+        vec2 dBody = (gl_Position.xy / gl_Position.w - bodyClip.xy / bodyClip.w) * aspectVec;
+        float bodyRad = 0.34 * projectionMatrix[1][1] / max(bodyClip.w, 0.35);
+        headClear *= mix(0.06, 1.0, smoothstep(0.40 * bodyRad, 1.15 * bodyRad, length(dBody)));
+      }
     }
 
     vec3 n = normalize(mat3(modelMatrix) * aN);
@@ -78,13 +86,13 @@ export const MANGROVE_POINTS_VERT_GLSL = /* glsl */ `
     vec3 col;
     if (isLeaf) {
       float tw = 0.62 + 0.38 * sin(uTime * (0.48 + 1.1 * hr) + hr * 40.0);
-      b = (0.32 + 0.68 * rs) * tw * (0.38 * uWorldReveal + w + 0.75 * saffronCast) * 1.85
-        * (1.0 + 1.25 * smoothstep(2.5, 9.5, depth));
-      vec3 darkMangrove = vec3(0.02, 0.22, 0.20);
-      vec3 moonTeal = vec3(0.10, 0.56, 0.48);
-      vec3 warmRim = vec3(0.92, 0.48, 0.14);
-      col = mix(darkMangrove, moonTeal, hr * hr * 0.75);
-      col = mix(col, warmRim, clamp(saffronCast * 0.55, 0.0, 0.75));
+      b = (0.30 + 0.60 * rs) * tw * (0.24 * uWorldReveal * uWorldReveal + 0.65 * w + 0.70 * saffronCast) * 1.15
+        * (1.0 + 0.95 * smoothstep(2.5, 9.5, depth));
+      vec3 darkMangrove = vec3(0.015, 0.14, 0.13);
+      vec3 moonTeal = vec3(0.06, 0.38, 0.34);
+      vec3 warmRim = vec3(0.92, 0.46, 0.12);
+      col = mix(darkMangrove, moonTeal, hr * hr * 0.72);
+      col = mix(col, warmRim, clamp(saffronCast * 0.58, 0.0, 0.78));
     } else {
       float rim = pow(1.0 - abs(dot(n, V)), 2.1);
       float pulse = pow(0.5 + 0.5 * sin(s * 2.6 - uTime * (isGold ? 1.4 : 0.85) + rs * (isGold ? 0.0 : 1.2)), isGold ? 22.0 : 12.0);
@@ -122,21 +130,44 @@ export const MANGROVE_POINTS_VERT_GLSL = /* glsl */ `
 
 export const MANGROVE_OCCLUDER_VERT_GLSL = /* glsl */ `
   uniform float uBase[${MAX_TREES_PER_SLOT}];
+  uniform vec3 uTiger;
+  uniform vec3 uHead;
   attribute float aTree;
   varying float vY;
+  varying float vDepth;
+  varying float vTigerDepth;
+  varying vec2 vBodyDelta;
+  varying vec2 vHeadDelta;
   void main() {
     vec4 p = modelMatrix * vec4(position, 1.0);
     p.y += uBase[int(aTree)];
     vY = p.y;
-    gl_Position = projectionMatrix * viewMatrix * p;
+    vec4 mv = viewMatrix * p;
+    vDepth = -mv.z;
+    gl_Position = projectionMatrix * mv;
+
+    vec4 bodyClip = projectionMatrix * viewMatrix * vec4(uTiger, 1.0);
+    vec4 headClip = projectionMatrix * viewMatrix * vec4(uHead, 1.0);
+    vTigerDepth = bodyClip.w;
+    vec2 aspectVec = vec2(projectionMatrix[1][1] / projectionMatrix[0][0], 1.0);
+    vec2 ndc = gl_Position.xy / max(gl_Position.w, 1e-4);
+    vBodyDelta = (ndc - bodyClip.xy / max(bodyClip.w, 1e-4)) * aspectVec;
+    vHeadDelta = (ndc - headClip.xy / max(headClip.w, 1e-4)) * aspectVec;
   }
 `;
 
 export const MANGROVE_OCCLUDER_FRAG_GLSL = /* glsl */ `
   uniform float uMirror;
   varying float vY;
+  varying float vDepth;
+  varying float vTigerDepth;
+  varying vec2 vBodyDelta;
+  varying vec2 vHeadDelta;
   void main() {
-    if (uMirror > 0.5 && vY < 0.0) discard;
+    if ((uMirror > 0.5 && vY < 0.0) || vDepth < 0.65) discard;
+    if (vTigerDepth > 0.2 && vDepth < vTigerDepth - 0.35) {
+      if (length(vBodyDelta) < 0.34 || length(vHeadDelta) < 0.24) discard;
+    }
     gl_FragColor = vec4(0.004, 0.006, 0.010, 1.0);
   }
 `;

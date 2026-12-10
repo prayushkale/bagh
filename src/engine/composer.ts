@@ -34,7 +34,7 @@ export function createPostComposer(
   composer.addPass(mistPass);
 
   // Tuned bloom: ignites saffron fur embers & cyan Noctiluca ripples without blowing out black stripe voids
-  const bloomPass = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.34, 0.32, 0.82);
+  const bloomPass = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.28, 0.30, 0.85);
   composer.addPass(bloomPass);
 
   const outputPass = new OutputPass();

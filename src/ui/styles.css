@@ -378,6 +378,12 @@ body {
     padding: 0.9rem 0.95rem 1rem 0.95rem;
   }
 
+  .binomial-mark {
+    font-size: 0.76rem;
+    letter-spacing: 0.11em;
+    white-space: nowrap;
+  }
+
   .mobile-tuning-toggle {
     display: inline-flex;
   }

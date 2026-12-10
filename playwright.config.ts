@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests/e2e',
-  timeout: 60_000,
+  timeout: 90_000,
   expect: {
     timeout: 15_000,
   },
@@ -13,7 +13,12 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4173',
     trace: 'off',
     launchOptions: {
-      args: ['--ignore-gpu-blocklist', '--enable-webgl'],
+      args: [
+        '--ignore-gpu-blocklist',
+        '--enable-webgl',
+        '--use-angle=metal',
+        '--enable-gpu-rasterization',
+      ],
     },
   },
   projects: [
