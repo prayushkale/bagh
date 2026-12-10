@@ -8,7 +8,7 @@
     "type": "git",
     "url": "git+https://github.com/prayushkale/bagh.git"
   },
-  "homepage": "https://bagh.prayushkale.workers.dev",
+  "homepage": "https://bagh.prayush.dev",
   "type": "module",
   "scripts": {
     "build:asset": "uv run --with modal modal run scripts/modal_build_tiger.py",

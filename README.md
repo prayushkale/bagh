@@ -2,7 +2,7 @@
 
 A scroll-driven WebGL short story. A Bengal tiger (*Panthera tigris tigris*) wades through a Sundarbans mangrove creek at dead low tide. It is drawn as thousands of glowing fur strands, and every pawstep wakes bioluminescent Noctiluca plankton in the black water.
 
-**Live:** https://bagh.prayushkale.workers.dev
+**Live:** https://bagh.prayush.dev
 
 ![Chapter I: BAGH](docs/hero.jpg)
 
@@ -40,7 +40,8 @@ For the first e2e run you need the browser: `npx playwright install chromium`.
 
 ```bash
 npx wrangler login
-# change "name" in wrangler.jsonc to your own worker name
+# in wrangler.jsonc: change "name", and delete "routes" (it points at bagh.prayush.dev)
+# or set its pattern to a domain in your own Cloudflare account
 npm run deploy        # prints https://<name>.<your-subdomain>.workers.dev
 ```
 
