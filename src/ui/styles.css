@@ -1,0 +1,459 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --bg-obsidian: #020306;
+  --ink-ivory: #f4ede1;
+  --ink-parchment: #dfd5c5;
+  --ink-muted: rgba(232, 221, 204, 0.72);
+  --saffron-ember: #e87a24;
+  --noctiluca-cyan: #5ce6d8;
+  --hairline: rgba(244, 237, 225, 0.18);
+  --font-display: "Cormorant Garamond", "Iowan Old Style", "Palatino Linotype", Baskerville, Georgia, serif;
+  --font-body: "Plus Jakarta Sans", "Avenir Next", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
+  background-color: var(--bg-obsidian);
+  color: var(--ink-ivory);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+#webgl-stage {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  z-index: 1;
+  touch-action: pan-y;
+}
+
+#webgl-stage.orbit-active {
+  touch-action: none;
+  cursor: grab;
+}
+
+#webgl-stage.orbit-active:active {
+  cursor: grabbing;
+}
+
+#webgl-stage canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100%;
+}
+
+/* Invisible 550vh scroll track driving the 5-chapter sensory choreography */
+#scroll-track {
+  position: relative;
+  width: 100%;
+  height: 550vh;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* Diegetic UI layer: pointer-events pass straight through to water & camera drag except on tactile marks */
+#diegetic-ui {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(1.1rem, 2.6vw, 2.4rem);
+}
+
+/* Minimal top row: quiet binomial mark left, mobile overflow drawer trigger hidden on desktop */
+.top-anchor {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.binomial-mark {
+  font-family: var(--font-display);
+  font-size: 0.94rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  margin: 0;
+  min-width: 0;
+}
+
+/* Asymmetric lower-left poetic spread — zero glassmorphic box, feather-soft darkroom veil for >=7:1 contrast */
+.chapter-spread {
+  position: relative;
+  max-width: min(30rem, calc(100vw - 4.75rem));
+  min-width: 0;
+  margin-top: auto;
+  margin-bottom: clamp(0.4rem, 1.5vh, 1.2rem);
+  padding: 0.5rem 0;
+  transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.chapter-spread::before {
+  content: "";
+  position: absolute;
+  inset: -2.2rem -2.8rem -2.2rem -2.2rem;
+  background: radial-gradient(
+    ellipse at 28% 58%,
+    rgba(2, 3, 6, 0.76) 0%,
+    rgba(2, 3, 6, 0.38) 55%,
+    rgba(2, 3, 6, 0) 100%
+  );
+  z-index: -1;
+  pointer-events: none;
+}
+
+.chapter-spread.receded {
+  max-width: min(23rem, calc(100vw - 4.5rem));
+  opacity: 0.82;
+}
+
+.chapter-numeral {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  color: var(--saffron-ember);
+  margin-bottom: 0.35rem;
+}
+
+.chapter-title {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(2.25rem, 4.9vw, 4.5rem);
+  line-height: 0.97;
+  letter-spacing: -0.018em;
+  color: var(--ink-ivory);
+  margin: 0 0 0.55rem 0;
+  overflow-wrap: break-word;
+}
+
+.chapter-spread.receded .chapter-title {
+  font-size: clamp(1.45rem, 2.3vw, 2.05rem);
+}
+
+.chapter-subtitle {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: clamp(1rem, 1.35vw, 1.18rem);
+  color: var(--ink-parchment);
+  margin: 0 0 0.55rem 0;
+}
+
+.chapter-verse {
+  font-family: var(--font-body);
+  font-size: clamp(0.95rem, 1.12vw, 1.06rem);
+  line-height: 1.56;
+  font-weight: 400;
+  color: var(--ink-parchment);
+  margin: 0;
+  max-width: 38ch;
+}
+
+.scroll-whisper {
+  display: inline-block;
+  margin-top: 0.85rem;
+  font-size: 0.76rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+/* Right-Edge Vertical 5-Node Chapter Compass */
+.chapter-rail {
+  position: fixed;
+  right: clamp(0.85rem, 2.2vw, 2.1rem);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  pointer-events: auto;
+}
+
+.rail-node {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: rgba(244, 237, 225, 0.44);
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  letter-spacing: 0.08em;
+  position: relative;
+  transition: color 0.25s ease, transform 0.25s ease;
+}
+
+.rail-node::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 50%;
+  width: 0.35rem;
+  height: 1px;
+  background: currentColor;
+  transform: translateY(-50%);
+  transition: width 0.25s ease, background-color 0.25s ease;
+}
+
+.rail-node:hover,
+.rail-node:focus-visible {
+  color: var(--ink-ivory);
+  outline: none;
+}
+
+.rail-node[aria-current="step"] {
+  color: var(--ink-ivory);
+  transform: translateX(-2px);
+}
+
+.rail-node[aria-current="step"]::after {
+  width: 0.72rem;
+  background: var(--saffron-ember);
+}
+
+/* Bottom Row: Spread left, Tactile Controls right */
+.bottom-bar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.25rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.tactile-controls {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 1.15rem;
+  min-width: 0;
+  flex-shrink: 0;
+  padding-bottom: 0.25rem;
+}
+
+.secondary-toggles {
+  display: flex;
+  align-items: center;
+  gap: 1.15rem;
+  min-width: 0;
+}
+
+.primary-toggles {
+  display: flex;
+  align-items: center;
+  gap: 1.15rem;
+  min-width: 0;
+}
+
+.tactile-btn {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  padding: 0.38rem 0.1rem;
+  color: var(--ink-muted);
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  min-width: 0;
+  transition: color 0.22s ease, border-color 0.22s ease;
+}
+
+.tactile-btn:hover,
+.tactile-btn:focus-visible {
+  color: var(--ink-ivory);
+  outline: none;
+}
+
+.tactile-btn[aria-pressed="true"] {
+  color: var(--ink-ivory);
+  border-bottom-color: var(--noctiluca-cyan);
+}
+
+.mobile-tuning-toggle {
+  display: none;
+  pointer-events: auto;
+}
+
+/* Organic 4-bar acoustic waveform icon */
+.wave-icon {
+  width: 14px;
+  height: 12px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.wave-icon line {
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  transform-origin: center;
+  transition: transform 0.25s ease;
+}
+
+.tactile-btn[aria-pressed="true"] .wave-icon line:nth-child(2) {
+  animation: wavePulse 1.1s ease-in-out infinite;
+}
+
+.tactile-btn[aria-pressed="true"] .wave-icon line:nth-child(3) {
+  animation: wavePulse 1.1s ease-in-out 0.28s infinite;
+}
+
+@keyframes wavePulse {
+  0%,
+  100% {
+    transform: scaleY(0.55);
+  }
+  50% {
+    transform: scaleY(1.15);
+  }
+}
+
+/* Quiet initial loading veil dissolving once GLB & frame 1 render */
+#loading-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: var(--bg-obsidian);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.55s ease;
+  pointer-events: none;
+}
+
+#loading-veil.hidden {
+  opacity: 0;
+}
+
+.loading-title {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  letter-spacing: 0.28em;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+}
+
+/* Mobile Portrait (< 768px, e.g. 390x844):
+   - Zero horizontal overflow
+   - At most 2 compact items in top header row & at most 2 compact controls in bottom footer row
+   - Secondary toggles open cleanly via top-right "Gaze / Pace" drawer when requested */
+@media (max-width: 767px) {
+  #diegetic-ui {
+    padding: 0.9rem 0.95rem 1rem 0.95rem;
+  }
+
+  .mobile-tuning-toggle {
+    display: inline-flex;
+  }
+
+  .chapter-rail {
+    right: 0.45rem;
+    gap: 0.15rem;
+  }
+
+  .rail-node {
+    width: 1.85rem;
+    height: 1.95rem;
+    font-size: 0.78rem;
+  }
+
+  .bottom-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.65rem;
+  }
+
+  .chapter-spread {
+    max-width: calc(100vw - 3.2rem);
+    margin-bottom: 0;
+  }
+
+  .chapter-title {
+    font-size: clamp(1.85rem, 8.2vw, 2.45rem);
+  }
+
+  .chapter-verse {
+    font-size: 0.92rem;
+    line-height: 1.46;
+  }
+
+  .tactile-controls {
+    width: 100%;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-right: 1.4rem;
+  }
+
+  .primary-toggles {
+    width: 100%;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .secondary-toggles {
+    display: none;
+    position: fixed;
+    top: 2.9rem;
+    right: 0.95rem;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.45rem;
+    padding: 0.65rem 0.85rem;
+    background: rgba(3, 5, 9, 0.92);
+    border-left: 1px solid var(--hairline);
+    z-index: 6;
+  }
+
+  .secondary-toggles.open {
+    display: flex;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chapter-spread,
+  .rail-node,
+  .tactile-btn,
+  #loading-veil {
+    transition: none !important;
+  }
+
+  .tactile-btn[aria-pressed="true"] .wave-icon line {
+    animation: none !important;
+  }
+}
