@@ -13,6 +13,7 @@ export interface SharedUniforms {
   uFade: THREE.IUniform<number>;
   uMirror: THREE.IUniform<number>;
   uWorldReveal: THREE.IUniform<number>;
+  uReducedMotion: THREE.IUniform<number>;
 }
 
 export interface WakeUniformRecord {
@@ -171,6 +172,7 @@ export function createSharedUniforms(): SharedUniforms {
     uFade: { value: 1 },
     uMirror: { value: 0 },
     uWorldReveal: { value: 0.12 },
+    uReducedMotion: { value: 0 },
   };
 }
 

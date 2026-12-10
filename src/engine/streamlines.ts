@@ -618,6 +618,7 @@ export function buildTigerFeatures(
   whiskers: THREE.BufferGeometry;
   pawAccents: THREE.BufferGeometry;
   eyeCenters: [THREE.Vector3, THREE.Vector3];
+  noseTip: THREE.Vector3;
 } {
   const rayMesh = new THREE.Mesh(meshGeometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
   const raycaster = new THREE.Raycaster();
@@ -628,6 +629,35 @@ export function buildTigerFeatures(
     const hit = raycaster.intersectObject(rayMesh)[0];
     return hit ? hit.point.z : fallbackZ;
   };
+
+  // Measure actual anterior snout tip & nasal-bridge midline directly from meshGeometry
+  const posAttr = meshGeometry.attributes.position;
+  const noseTip = new THREE.Vector3(0, 0.876, 0.994);
+  if (posAttr && posAttr.count > 0) {
+    let maxZ = -Infinity;
+    for (let i = 0; i < posAttr.count; i++) {
+      const z = posAttr.getZ(i);
+      if (z > maxZ) {
+        maxZ = z;
+        noseTip.set(posAttr.getX(i), posAttr.getY(i), z);
+      }
+    }
+  }
+
+  let ridgeXSum = 0;
+  let ridgeCount = 0;
+  if (posAttr && posAttr.count > 0 && noseTip.z > 0.5) {
+    for (let i = 0; i < posAttr.count; i++) {
+      const y = posAttr.getY(i);
+      const z = posAttr.getZ(i);
+      if (z > noseTip.z - 0.068 && y > noseTip.y + 0.055 && y < noseTip.y + 0.11) {
+        ridgeXSum += posAttr.getX(i);
+        ridgeCount++;
+      }
+    }
+  }
+  const facialMidX = ridgeCount >= 3 ? ridgeXSum / ridgeCount : noseTip.x;
+  const eyeCenterY = clamp(noseTip.y + 0.089, 0.955, 0.975);
 
   // 1. Tapetum Lucidum Feline Eyes snapped directly onto the left & right orbital eyeball surfaces
   const ePos: number[] = [];
@@ -640,9 +670,9 @@ export function buildTigerFeatures(
   const eyeCenters: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()];
 
   ([-1, 1] as const).forEach((side, sIdx) => {
-    const cx = side * 0.052;
-    const cy = 0.968;
-    const cz = surfaceZAt(cx, cy, 0.925) + 0.002;
+    const cx = facialMidX + side * 0.056;
+    const cy = eyeCenterY;
+    const cz = surfaceZAt(cx, cy, 0.910) + 0.002;
     eyeCenters[sIdx].set(cx, cy, cz);
     const rx = 0.017;
     const ry = 0.013;
@@ -720,8 +750,8 @@ export function buildTigerFeatures(
     for (let wi = 0; wi < 6; wi++) {
       const row = Math.floor(wi / 2);
       const col = wi % 2;
-      const ox = side * (0.044 + 0.008 * col);
-      const oy = 0.866 - 0.012 * row;
+      const ox = noseTip.x + side * (0.042 + 0.008 * col);
+      const oy = noseTip.y - 0.010 - 0.012 * row;
       const oz = surfaceZAt(ox, oy, 0.96) + 0.002;
       const len = 0.135 + 0.045 * rand();
       const seed = rand();
@@ -747,9 +777,9 @@ export function buildTigerFeatures(
     }
 
     for (let bi = 0; bi < 2; bi++) {
-      const ox = side * (0.054 + 0.007 * bi);
-      const oy = 0.992;
-      const oz = surfaceZAt(ox, oy, 0.93) + 0.002;
+      const ox = facialMidX + side * (0.054 + 0.007 * bi);
+      const oy = eyeCenterY + 0.026;
+      const oz = surfaceZAt(ox, oy, 0.92) + 0.002;
       const len = 0.09 + 0.024 * rand();
       const seed = rand();
       const dir = new THREE.Vector3(side * 0.65, 0.68 - 0.12 * bi, 0.22).normalize();
@@ -801,5 +831,5 @@ export function buildTigerFeatures(
   }
   const pawAccents = buildFeaturePointsGeometry(pPos, pNrm, pGlow, pSkinI, pSkinW, pLine, 4409);
 
-  return { eyes, whiskers, pawAccents, eyeCenters };
+  return { eyes, whiskers, pawAccents, eyeCenters, noseTip };
 }

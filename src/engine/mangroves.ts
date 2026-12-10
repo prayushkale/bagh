@@ -829,17 +829,29 @@ export function createMangroveEcosystem(
     return slot;
   });
 
-  // 2. Estuarine Marsh Reeds
-  const totalReedVerts = REED_GRID_DIM * REED_GRID_DIM * REED_BLADE_PTS;
+  // 2. Estuarine Marsh Reeds (shuffled deterministically by cell so mobile setDrawRange thins uniformly in 360°)
+  const totalReedCells = REED_GRID_DIM * REED_GRID_DIM;
+  const totalReedVerts = totalReedCells * REED_BLADE_PTS;
+  const reedCellOrder = new Int32Array(totalReedCells);
+  for (let i = 0; i < totalReedCells; i++) reedCellOrder[i] = i;
+  const reedShuffleRng = mulberry32(8801);
+  for (let i = totalReedCells - 1; i > 0; i--) {
+    const j = Math.floor(reedShuffleRng() * (i + 1));
+    const tmp = reedCellOrder[i];
+    reedCellOrder[i] = reedCellOrder[j];
+    reedCellOrder[j] = tmp;
+  }
+
   const reedAttr = new Float32Array(totalReedVerts * 3);
   let rp = 0;
-  for (let iz = 0; iz < REED_GRID_DIM; iz++) {
-    for (let ix = 0; ix < REED_GRID_DIM; ix++) {
-      for (let k = 0; k < REED_BLADE_PTS; k++) {
-        reedAttr[rp++] = ix - REED_GRID_DIM * 0.5;
-        reedAttr[rp++] = iz - REED_GRID_DIM * 0.5;
-        reedAttr[rp++] = k / (REED_BLADE_PTS - 1);
-      }
+  for (let ci = 0; ci < totalReedCells; ci++) {
+    const idx = reedCellOrder[ci];
+    const iz = Math.floor(idx / REED_GRID_DIM);
+    const ix = idx - iz * REED_GRID_DIM;
+    for (let k = 0; k < REED_BLADE_PTS; k++) {
+      reedAttr[rp++] = ix - REED_GRID_DIM * 0.5;
+      reedAttr[rp++] = iz - REED_GRID_DIM * 0.5;
+      reedAttr[rp++] = k / (REED_BLADE_PTS - 1);
     }
   }
   const reedGeo = new THREE.BufferGeometry();
@@ -941,9 +953,12 @@ export function createMangroveEcosystem(
       headUniform.value.copy(headPos);
       reedOrigin.set(0, Math.floor(rootZ / REED_CELL_SIZE));
 
-      // Mobile (< 768px) budget: scale background reed & air-mote draw ranges cleanly
+      // Mobile (< 768px) budget: scale background reed & air-mote draw ranges cleanly by whole shuffled blades
       const mobileDensity = isMobile ? 0.45 : 1.0;
-      reedGeo.setDrawRange(0, Math.floor(totalReedVerts * mobileDensity));
+      reedGeo.setDrawRange(
+        0,
+        Math.floor(totalReedCells * mobileDensity) * REED_BLADE_PTS
+      );
       flyGeo.setDrawRange(
         0,
         FIREFLY_COUNT + Math.floor(AIR_MOTE_COUNT * mobileDensity)
@@ -1040,7 +1055,10 @@ export function createMangroveEcosystem(
         const x = FIREFLY_BOX_W * (fract(f.s1 + dx / FIREFLY_BOX_W + 0.5) - 0.5);
         const z = zMin + FIREFLY_BOX_L * fract(f.h2 + (dz - zMin) / FIREFLY_BOX_L);
         const y = 0.08 + 1.05 * f.s3 * f.s3 + 0.12 * Math.sin(t * (0.37 + 0.2 * f.h2) + 6.28 * f.h3);
-        const flash = smoothstep(0.52, 1.0, Math.sin(t * (0.7 + 0.9 * f.h2) + 6.28 * f.h3));
+        const flash =
+          shared.uReducedMotion.value > 0.5
+            ? 0.35
+            : smoothstep(0.52, 1.0, Math.sin(t * (0.7 + 0.9 * f.h2) + 6.28 * f.h3));
 
         posAttr.setXYZ(f.idx, x, y, z);
         flashAttr.setX(f.idx, flash);

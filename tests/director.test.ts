@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ProceduralSoundscape } from '../src/audio/soundscape';
 import { CHAPTERS } from '../src/narrative/chapters';
@@ -72,12 +74,30 @@ describe('5-chapter narrative director, input arbitration, and WebAudio safety',
     expect(director.getEffectiveState().eyeContact).toBeGreaterThan(0.9);
   });
 
-  it('honors prefers-reduced-motion by damping camera yaw swings and high-frequency motion', () => {
+  it('honors prefers-reduced-motion by damping camera yaw swings, pacing gait <= 0.65x, and suppressing strobe', () => {
     const fullMotion = evaluateScrollState(0.31, false);
     const reduced = evaluateScrollState(0.31, true);
 
     expect(Math.abs(reduced.yaw)).toBeLessThan(Math.abs(fullMotion.yaw));
     expect(reduced.reducedMotion).toBe(true);
+    expect(reduced.speedScale).toBeLessThanOrEqual(0.65);
+
+    const ch4Reduced = evaluateScrollState(0.75, true);
+    expect(ch4Reduced.speedScale).toBeLessThanOrEqual(0.65);
+  });
+
+  it('bundles self-hosted Cormorant Garamond & Plus Jakarta Sans woff2 fonts and builds dist before Playwright preview', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/ui/styles.css'), 'utf8');
+    expect(css).toContain('@font-face');
+    expect(css).toContain("font-family: 'Cormorant Garamond'");
+    expect(css).toContain("font-family: 'Plus Jakarta Sans'");
+    expect(existsSync(resolve(process.cwd(), 'public/fonts/cormorant-garamond-latin.woff2'))).toBe(true);
+    expect(existsSync(resolve(process.cwd(), 'public/fonts/plus-jakarta-sans-latin.woff2'))).toBe(true);
+
+    const pkg = JSON.parse(readFileSync(resolve(process.cwd(), 'package.json'), 'utf8'));
+    const pwCfg = readFileSync(resolve(process.cwd(), 'playwright.config.ts'), 'utf8');
+    expect(pkg.scripts['test:e2e']).toContain('npm run build');
+    expect(pwCfg).toContain('npm run build');
   });
 
   it('keeps ProceduralSoundscape inert and no-throw prior to an explicit user gesture and across tab visibility changes', () => {

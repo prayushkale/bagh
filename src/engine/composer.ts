@@ -12,7 +12,7 @@ export interface ComposerBundle {
   bloomPass: UnrealBloomPass;
   gradePass: ShaderPass;
   setSize: (cssW: number, cssH: number, dpr: number) => void;
-  update: (simTime: number, fade: number) => void;
+  update: (simTime: number, fade: number, reducedMotion?: boolean) => void;
 }
 
 export function createPostComposer(
@@ -46,6 +46,7 @@ export function createPostComposer(
       uTime: { value: 0 },
       uRes: { value: new THREE.Vector2(1440, 900) },
       uFade: { value: 1 },
+      uReducedMotion: { value: 0 },
     },
     vertexShader: FULLSCREEN_QUAD_VERT_GLSL,
     fragmentShader: FINAL_GRADE_FRAG_GLSL,
@@ -63,9 +64,10 @@ export function createPostComposer(
       (gradePass.uniforms.uRes.value as THREE.Vector2).set(cssW * dpr, cssH * dpr);
     },
 
-    update(simTime, fade) {
+    update(simTime, fade, reducedMotion = false) {
       gradePass.uniforms.uTime.value = simTime;
       gradePass.uniforms.uFade.value = fade;
+      gradePass.uniforms.uReducedMotion.value = reducedMotion ? 1 : 0;
     },
   };
 }

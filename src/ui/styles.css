@@ -1,3 +1,27 @@
+@font-face {
+  font-family: 'Cormorant Garamond';
+  font-style: normal;
+  font-weight: 400 500;
+  font-display: swap;
+  src: url('/fonts/cormorant-garamond-latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Cormorant Garamond';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/cormorant-garamond-italic-latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 400 500;
+  font-display: swap;
+  src: url('/fonts/plus-jakarta-sans-latin.woff2') format('woff2');
+}
+
 *,
 *::before,
 *::after {
@@ -41,7 +65,6 @@ body {
 }
 
 #webgl-stage.orbit-active {
-  touch-action: none;
   cursor: grab;
 }
 
@@ -49,11 +72,17 @@ body {
   cursor: grabbing;
 }
 
+#webgl-stage.free-roam-active,
+#webgl-stage.free-roam-active canvas {
+  touch-action: none;
+}
+
 #webgl-stage canvas {
   display: block;
   width: 100% !important;
   height: 100% !important;
   max-width: 100%;
+  touch-action: pan-y;
 }
 
 /* Invisible 550vh scroll track driving the 5-chapter sensory choreography */

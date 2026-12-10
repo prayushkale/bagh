@@ -55,21 +55,21 @@ export const MANGROVE_POINTS_VERT_GLSL = /* glsl */ `
       return;
     }
 
-    // Screen-space head & foreground body clearance: keep foreground prop-roots framing the edges without blurring over the tiger's face
+    // Screen-space head & foreground body clearance: attenuate all the way to 0.0 so HDR sap veins/bokeh never cover eyes or muzzle
     vec4 headClip = projectionMatrix * viewMatrix * vec4(uHead, 1.0);
     vec4 bodyClip = projectionMatrix * viewMatrix * vec4(uTiger, 1.0);
     float headClear = 1.0;
     if (headClip.w > 0.05 && gl_Position.w > 0.05) {
       vec2 aspectVec = vec2(projectionMatrix[1][1] / projectionMatrix[0][0], 1.0);
       vec2 dScreen = (gl_Position.xy / gl_Position.w - headClip.xy / headClip.w) * aspectVec;
-      float radScreen = 0.19 * projectionMatrix[1][1] / max(headClip.w, 0.25);
-      headClear = mix(0.10, 1.0, smoothstep(0.45 * radScreen, 1.20 * radScreen, length(dScreen)));
+      float radScreen = 0.24 * projectionMatrix[1][1] / max(headClip.w, 0.25);
+      headClear = mix(0.0, 1.0, smoothstep(0.52 * radScreen, 1.24 * radScreen, length(dScreen)));
 
-      // If this mangrove point sits strictly BETWEEN the camera and the tiger, clear the central sightline corridor
+      // If this mangrove point sits strictly BETWEEN the camera and the tiger, clear the central sightline corridor to 0.0
       if (bodyClip.w > 0.05 && depth < bodyClip.w - 0.28) {
         vec2 dBody = (gl_Position.xy / gl_Position.w - bodyClip.xy / bodyClip.w) * aspectVec;
-        float bodyRad = 0.34 * projectionMatrix[1][1] / max(bodyClip.w, 0.35);
-        headClear *= mix(0.06, 1.0, smoothstep(0.40 * bodyRad, 1.15 * bodyRad, length(dBody)));
+        float bodyRad = 0.36 * projectionMatrix[1][1] / max(bodyClip.w, 0.35);
+        headClear *= mix(0.0, 1.0, smoothstep(0.45 * bodyRad, 1.18 * bodyRad, length(dBody)));
       }
     }
 
@@ -252,7 +252,7 @@ export const MARSH_REEDS_VERT_GLSL = /* glsl */ `
 export const FIREFLIES_VERT_GLSL = /* glsl */ `
   ${COMMON_GLSL}
   ${WAKE_GLSL}
-  uniform float uTime, uFocus, uProj, uAperture, uFade, uMirror, uWorldReveal;
+  uniform float uTime, uFocus, uProj, uAperture, uFade, uMirror, uWorldReveal, uReducedMotion;
   uniform vec3 uHead;
   attribute vec4 aS;
   attribute float aK;     // 0 humid air mote, 1 pale-cyan firefly, 2 warm-amber firefly
@@ -317,7 +317,11 @@ export const FIREFLIES_VERT_GLSL = /* glsl */ `
     } else {
       float tLit = tigerLight(p, normalize(cameraPosition - p));
       col = mix(vec3(0.24, 0.86, 0.82), vec3(1.0, 0.62, 0.22), clamp(tLit * 2.5, 0.0, 0.85));
-      float glint = pow(max(sin(t * (1.0 + 2.0 * h1) + 6.28 * h2), 0.0), 22.0);
+      float glint = mix(
+        pow(max(sin(t * (1.0 + 2.0 * h1) + 6.28 * h2), 0.0), 22.0),
+        0.12,
+        uReducedMotion
+      );
       b = (0.85 + 5.5 * glint) * (0.35 * uWorldReveal + 2.2 * w * uWorldReveal + 3.2 * tLit) * headClear;
       size = 0.0018 + 0.0018 * h1 * h1;
       b *= mix(1.0, exp(-p.y / 0.25), uMirror);

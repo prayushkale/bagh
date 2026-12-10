@@ -106,6 +106,7 @@ export function evaluateScrollState(
     height = lerp(height, 0.54, 0.25);
     distance = lerp(distance, 2.95, 0.2);
   }
+  const effectiveSpeedScale = reducedMotion ? Math.min(speedScale, 0.65) : speedScale;
 
   const [cStart, cEnd] = CHAPTERS[chapterIndex].range;
   const chapterMid = (cStart + cEnd) * 0.5;
@@ -123,7 +124,7 @@ export function evaluateScrollState(
     targetZOffset,
     apertureScale: reducedMotion ? apertureScale * 0.75 : apertureScale,
     focusBias,
-    speedScale,
+    speedScale: effectiveSpeedScale,
     worldReveal,
     eyeContact,
     breathIntensity,

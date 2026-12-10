@@ -120,6 +120,19 @@ test.describe('BAGH — Sundarbans Tideflat Nocturne E2E', () => {
       // Let entry fade & loading veil dissolve completely
       await page.waitForTimeout(700);
 
+      // Verify OrbitControls does NOT override touch-action: pan-y on <canvas> in guided chapters,
+      // and verify real wheel input over <canvas> scrolls the document cleanly!
+      const initialTouchAction = await page.evaluate(() => {
+        const c = document.querySelector('#webgl-stage canvas')!;
+        return getComputedStyle(c).touchAction;
+      });
+      expect(initialTouchAction).toBe('pan-y');
+
+      await page.mouse.move(Math.round(vp.width * 0.5), Math.round(vp.height * 0.5));
+      await page.mouse.wheel(0, 420);
+      await page.waitForFunction(() => window.scrollY > 50, undefined, { timeout: 5_000 });
+      await scrollToProgress(page, 0.0);
+
       // Mobile header/footer control budget check (< 768px)
       if (vp.label === 'mobile') {
         const secondaryVisibleInitially = await page
@@ -143,6 +156,13 @@ test.describe('BAGH — Sundarbans Tideflat Nocturne E2E', () => {
         expect(noHorizontalOverflow).toBe(true);
 
         await expect(page.locator('#chapter-title')).toHaveText(stop.title);
+
+        // Even in Chapter V auto-orbit, touch-action must remain pan-y so mobile touch users are never trapped!
+        const stopTouchAction = await page.evaluate(() => {
+          const c = document.querySelector('#webgl-stage canvas')!;
+          return getComputedStyle(c).touchAction;
+        });
+        expect(stopTouchAction).toBe('pan-y');
 
         const shotPath = path.join(SCRATCH_DIR, `e2e-${vp.label}-${stop.slug}.png`);
         const png = await page.screenshot({
@@ -201,10 +221,20 @@ test.describe('BAGH — Sundarbans Tideflat Nocturne E2E', () => {
       await roamBtn.click();
       await expect(roamBtn).toHaveAttribute('aria-pressed', 'true');
       await expect(page.locator('#free-roam-label')).toHaveText('Exit Free Roam');
+      expect(
+        await page.evaluate(() =>
+          getComputedStyle(document.querySelector('#webgl-stage canvas')!).touchAction
+        )
+      ).toBe('none');
 
       // Chapter rail click exits manual Free Roam cleanly without trapping the user
       await page.locator('[data-chapter-jump="1"]').click();
       await expect(roamBtn).toHaveAttribute('aria-pressed', 'false');
+      expect(
+        await page.evaluate(() =>
+          getComputedStyle(document.querySelector('#webgl-stage canvas')!).touchAction
+        )
+      ).toBe('pan-y');
 
       const soundBtn = page.locator('[data-action="sound"]');
       await soundBtn.click();

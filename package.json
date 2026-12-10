@@ -9,7 +9,7 @@
     "preview": "vite preview --port 4173 --strictPort",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "test:e2e": "playwright test",
+    "test:e2e": "npm run build && playwright test",
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {

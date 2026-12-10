@@ -128,7 +128,10 @@ async function bootstrap(): Promise<void> {
   const post = createPostComposer(renderer, scene, camera, mist.pass);
 
   // OrbitControls for Chapter V and manual Free Roam
+  // Note: OrbitControls constructor sets inline canvas.style.touchAction = 'none';
+  // immediately restore 'pan-y' so touch vertical scrolling works across Chapters I-V!
   const orbit = new OrbitControls(camera, renderer.domElement);
+  renderer.domElement.style.touchAction = 'pan-y';
   orbit.enableDamping = true;
   orbit.dampingFactor = 0.065;
   orbit.enablePan = false;
@@ -285,6 +288,7 @@ async function bootstrap(): Promise<void> {
 
     const state = director.update(dt);
     shared.uWorldReveal.value = state.worldReveal;
+    shared.uReducedMotion.value = state.reducedMotion ? 1 : 0;
 
     // 1. Advance zero-slip Bengal tiger locomotion & paw touchdown events
     tiger.update(simTime, dt, {
@@ -305,9 +309,12 @@ async function bootstrap(): Promise<void> {
 
     const orbitActive = director.isOrbitEnabled();
     const wheelZoomActive = director.isWheelZoomEnabled();
+    const manualFreeRoam = director.isManualFreeRoam();
     orbit.enabled = orbitActive;
     orbit.enableZoom = wheelZoomActive;
+    renderer.domElement.style.touchAction = manualFreeRoam ? 'none' : 'pan-y';
     stageEl.classList.toggle('orbit-active', orbitActive);
+    stageEl.classList.toggle('free-roam-active', manualFreeRoam);
 
     if (orbitActive) {
       if (!wasOrbitActive) {
@@ -326,8 +333,10 @@ async function bootstrap(): Promise<void> {
       const camH = Math.max(0.10, state.height + drag.pitch * 0.65);
 
       desiredLookTarget.set(0, state.targetY, curRootZ + state.targetZOffset);
+      // On narrow mobile portrait viewports, keep lateral camera inside the mangrove creek-bank corridor (|x| <= 2.15 m)
+      const maxLateralX = aspect < 1 ? 2.15 : 99;
       desiredCamPos.set(
-        Math.sin(yaw) * dist,
+        clamp(Math.sin(yaw) * dist, -maxLateralX, maxLateralX),
         camH,
         desiredLookTarget.z + Math.cos(yaw) * dist
       );
@@ -380,7 +389,7 @@ async function bootstrap(): Promise<void> {
     tideflat.reflect(renderer, scene, camera);
     const entryFade = smoothstep(0, 0.45, simTime);
     shared.uFade.value = 1.0;
-    post.update(simTime, entryFade);
+    post.update(simTime, entryFade, state.reducedMotion);
     post.composer.render();
 
     // 6. Sync Diegetic Typography & Debug Telemetry

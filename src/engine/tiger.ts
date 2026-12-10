@@ -309,7 +309,11 @@ export async function loadBengalTiger(
     tigerAnatomyFlow: true,
     scale: faceDensityScale,
     flow: {
-      center: [0, 0.885, 0.965], // Nose tip radial fur origin on muzzle
+      center: [
+        features.noseTip.x,
+        features.noseTip.y + 0.008,
+        features.noseTip.z - 0.025,
+      ], // Nose tip radial fur origin on muzzle
       r0: 0.03,
       r1: 0.24,
     },
@@ -322,6 +326,7 @@ export async function loadBengalTiger(
     const fx = ensureFxAttribute(bodyStrands);
     const sz = bodyStrands.attributes.aSize;
     const [eyeR, eyeL] = features.eyeCenters;
+    const eyeMidX = (eyeR.x + eyeL.x) * 0.5;
     for (let i = 0; i < pos.count; i++) {
       const px = pos.getX(i);
       const py = pos.getY(i);
@@ -331,7 +336,7 @@ export async function loadBengalTiger(
       fx.setXY(i, isFace * 0.45, isEar);
 
       // Clear body fur dots directly covering the two raycast eye apertures so tapetum eyeshine stays razor-sharp
-      const ec = px >= 0 ? eyeL : eyeR;
+      const ec = px >= eyeMidX ? eyeL : eyeR;
       const eyeD = Math.hypot((px - ec.x) / 0.020, (py - ec.y) / 0.016, (pz - ec.z) / 0.022);
       if (eyeD < 1.0) {
         sz.setX(i, 0);
@@ -547,28 +552,59 @@ export async function loadBengalTiger(
     ];
   };
 
+  // Initialize t = 0 pose cleanly BEFORE computing bone-local facial landmarks
+  locomotionFrame.position.set(0, -gait.groundY, currentRootZ);
+  actorGroup.updateMatrixWorld(true);
+
+  const [eyeRBind, eyeLBind] = features.eyeCenters;
+  const headCenterBindWorld = new THREE.Vector3(
+    (eyeRBind.x + eyeLBind.x) * 0.5,
+    (eyeRBind.y + eyeLBind.y) * 0.5 - 0.015,
+    (eyeRBind.z + eyeLBind.z) * 0.5
+  ).applyMatrix4(bindToWorld);
+  const muzzleCenterBindWorld = new THREE.Vector3(
+    features.noseTip.x,
+    features.noseTip.y - 0.02,
+    features.noseTip.z + 0.018
+  ).applyMatrix4(bindToWorld);
+
+  const headCenterLocal = headObj.worldToLocal(headCenterBindWorld.clone());
+  const muzzleCenterLocal = headObj.worldToLocal(muzzleCenterBindWorld.clone());
+  const headOriginBind = headObj.getWorldPosition(new THREE.Vector3());
+  const headForwardLocal = headObj
+    .worldToLocal(headOriginBind.clone().add(new THREE.Vector3(0, 0, 1)))
+    .sub(headObj.worldToLocal(headOriginBind.clone()))
+    .normalize();
+
+  let lastDz = 0;
+  let lastBreathIntensity = 1.0;
+
   const headWorldPos = (out = tmpHead): THREE.Vector3 => {
-    headObj.getWorldPosition(out);
-    out.y += 0.03;
-    out.z += 0.14;
-    return out;
+    out.copy(headCenterLocal);
+    return headObj.localToWorld(out);
   };
 
   const muzzleWorldPos = (out = tmpMuzzle): THREE.Vector3 => {
-    const hw = headObj.getWorldPosition(new THREE.Vector3());
-    out.copy(hw).add(new THREE.Vector3(0, -0.065, 0.235));
-    return out;
+    out.copy(muzzleCenterLocal);
+    return headObj.localToWorld(out);
   };
 
-  const chestWorldPos = (out = tmpChest): THREE.Vector3 =>
-    spine3Bone.getWorldPosition(out).add(new THREE.Vector3(0, -0.08, 0.05));
+  const chestWorldPos = (out = tmpChest): THREE.Vector3 => {
+    spine3Bone.getWorldPosition(out);
+    out.y -= 0.08;
+    out.z += 0.05;
+    return out;
+  };
 
   const pelvisWorldPos = (out = tmpPelvis): THREE.Vector3 =>
     pelvisObj.getWorldPosition(out);
 
-  // Initialize t = 0 pose cleanly
-  locomotionFrame.position.set(0, -gait.groundY, currentRootZ);
-  actorGroup.updateMatrixWorld(true);
+  const stepBreathAtCurrentPose = (simTime: number): void => {
+    const muz = muzzleWorldPos();
+    tmpFwd.copy(headForwardLocal).transformDirection(headObj.matrixWorld);
+    if (tmpFwd.z < 0.2) tmpFwd.set(0, -0.1, 1).normalize();
+    breath.update(simTime, muz, tmpFwd, lastDz, lastBreathIntensity);
+  };
 
   return {
     group: actorGroup,
@@ -665,10 +701,9 @@ export async function loadBengalTiger(
       tigerUniforms.uWaterBounce.value = Math.min(bounceGlow, 1.35);
 
       // Update muzzle breath-mist
-      const muz = muzzleWorldPos();
-      tmpFwd.set(0, 0, 1).applyQuaternion(headObj.getWorldQuaternion(tmpQ));
-      if (tmpFwd.z < 0.2) tmpFwd.set(0, -0.1, 1).normalize();
-      breath.update(simTime, muz, tmpFwd, dz, breathIntensity);
+      lastDz = dz;
+      lastBreathIntensity = breathIntensity;
+      stepBreathAtCurrentPose(simTime);
     },
 
     lookAt(target: THREE.Vector3, weight: number, simTime: number) {
@@ -718,6 +753,7 @@ export async function loadBengalTiger(
       });
 
       actorGroup.updateMatrixWorld(true);
+      stepBreathAtCurrentPose(simTime);
     },
 
     ripples(simTime: number, maxAge = 2.4, includePrewarm = false): RippleTuple[] {

@@ -7,9 +7,16 @@ import { createSharedUniforms, createWakeUniforms } from '../src/engine/math';
 import { createTideflatSystem, MAX_WATER_RIPPLES } from '../src/engine/tideflat';
 import { loadBengalTiger } from '../src/engine/tiger';
 import { createVolumetricMistPass } from '../src/engine/volumetricMist';
-import { MANGROVE_POINTS_VERT_GLSL } from '../src/shaders/mangroves.glsl';
-import { MIST_RAYMARCH_FRAG_GLSL } from '../src/shaders/mist.glsl';
+import {
+  FIREFLIES_VERT_GLSL,
+  MANGROVE_POINTS_VERT_GLSL,
+} from '../src/shaders/mangroves.glsl';
+import {
+  FINAL_GRADE_FRAG_GLSL,
+  MIST_RAYMARCH_FRAG_GLSL,
+} from '../src/shaders/mist.glsl';
 import { TIDEFLAT_WATER_FRAG_GLSL } from '../src/shaders/tideflat.glsl';
+import { TIGER_FUR_VERT_GLSL } from '../src/shaders/tigerFur.glsl';
 
 describe('Sundarbans bioluminescent tideflat, Rhizophora mangroves, and volumetric mist', () => {
   it('generates Rhizophora mangrove prop-roots, pneumatophores, leaves, and inner occluders with sorted gold veins', () => {
@@ -86,6 +93,17 @@ describe('Sundarbans bioluminescent tideflat, Rhizophora mangroves, and volumetr
     mangroves.update(0.8, new THREE.Vector3(0, 0.85, 1.4), cam, true, glints);
     const mobileReedRange = mangroves.reeds.geometry.drawRange.count;
     expect(mobileReedRange).toBeLessThan(desktopReedRange);
+    // Mobile reed thinning must preserve whole 18-vertex blades uniformly across both front (+z) and back (-z) cells
+    expect(mobileReedRange % 18).toBe(0);
+    const reedA = mangroves.reeds.geometry.getAttribute('aG');
+    let frontReedVerts = 0;
+    let backReedVerts = 0;
+    for (let i = 0; i < mobileReedRange; i += 18) {
+      if (reedA.getY(i) > 0) frontReedVerts++;
+      if (reedA.getY(i) < 0) backReedVerts++;
+    }
+    expect(frontReedVerts).toBeGreaterThan(500);
+    expect(backReedVerts).toBeGreaterThan(500);
 
     const buf = readFileSync(resolve(process.cwd(), 'public/bengal_tiger.glb'));
     const arrayBuffer = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
@@ -96,8 +114,15 @@ describe('Sundarbans bioluminescent tideflat, Rhizophora mangroves, and volumetr
     mist.pass.setSize(1440, 900);
     mist.update(1.2, tiger.ripples(1.2, 2.6, true), 1.0);
 
+    expect(shared.uReducedMotion).toBeDefined();
+    expect(TIGER_FUR_VERT_GLSL).toContain('uReducedMotion');
+    expect(TIDEFLAT_WATER_FRAG_GLSL).toContain('uReducedMotion');
+    expect(FIREFLIES_VERT_GLSL).toContain('uReducedMotion');
+    expect(FINAL_GRADE_FRAG_GLSL).toContain('uReducedMotion');
     expect(TIDEFLAT_WATER_FRAG_GLSL).toContain('tigerPugmarkShape');
     expect(MANGROVE_POINTS_VERT_GLSL).toContain('uHead');
+    // Screen-space head clearance must attenuate all the way to 0.0 so HDR gold sap veins never bloom across the tiger's eyes
+    expect(MANGROVE_POINTS_VERT_GLSL).toContain('mix(0.0, 1.0,');
     expect(MIST_RAYMARCH_FRAG_GLSL).toContain('uCapA[9]');
   });
 });

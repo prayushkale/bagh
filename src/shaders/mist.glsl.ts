@@ -189,7 +189,7 @@ export const MIST_COMPOSITE_FRAG_GLSL = /* glsl */ `
 `;
 
 export const WAKE_EMBERS_VERT_GLSL = /* glsl */ `
-  uniform float uTime, uFocus, uProj, uAperture, uFade, uMirror, uOn;
+  uniform float uTime, uFocus, uProj, uAperture, uFade, uMirror, uOn, uReducedMotion;
   attribute vec4 aEmb; // age [0..1], seed, size (m), heat
   varying vec3 vCol;
   varying float vBlur;
@@ -200,7 +200,7 @@ export const WAKE_EMBERS_VERT_GLSL = /* glsl */ `
     float depth = max(-mv.z, 0.02);
     float a = aEmb.x;
     float life = smoothstep(0.0, 0.07, a) * pow(max(1.0 - a, 0.0), 1.6);
-    float flicker = 0.65 + 0.35 * sin(uTime * (6.5 + 8.5 * aEmb.y) + aEmb.y * 40.0);
+    float flicker = mix(0.65 + 0.35 * sin(uTime * (6.5 + 8.5 * aEmb.y) + aEmb.y * 40.0), 0.85, uReducedMotion);
     // Born white-amber off the saffron pelt, cooling into deep burnt ember
     vec3 col = mix(vec3(0.92, 0.36, 0.06), vec3(1.0, 0.92, 0.74), exp(-a * 6.0));
     float b = life * flicker * aEmb.w * uOn;
@@ -216,7 +216,7 @@ export const WAKE_EMBERS_VERT_GLSL = /* glsl */ `
 
 export const FINAL_GRADE_FRAG_GLSL = /* glsl */ `
   uniform sampler2D tDiffuse;
-  uniform float uTime, uFade;
+  uniform float uTime, uFade, uReducedMotion;
   uniform vec2 uRes;
   varying vec2 vUv;
 
@@ -238,7 +238,8 @@ export const FINAL_GRADE_FRAG_GLSL = /* glsl */ `
     // Crisp obsidian black-point clamp keeps background water/sky velvety ink-dark
     col = max(col - 0.035, 0.0) / 0.965;
     col *= mix(0.48, 1.0, vig) * uFade;
-    col += (hash2(vUv * uRes + fract(uTime * 7.13) * 500.0) - 0.5) * 0.018;
+    float grainTime = fract(uTime * 7.13) * (1.0 - uReducedMotion);
+    col += (hash2(vUv * uRes + grainTime * 500.0) - 0.5) * 0.018;
     gl_FragColor = vec4(col, 1.0);
   }
 `;

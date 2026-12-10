@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { analyzeQuadrupedGait, TIGER_PAW_BONES } from '../src/engine/gait';
 import { createSharedUniforms } from '../src/engine/math';
-import { traceSurfaceStrands } from '../src/engine/streamlines';
+import { buildTigerFeatures, traceSurfaceStrands } from '../src/engine/streamlines';
 import { createTigerGltfLoader, loadBengalTiger } from '../src/engine/tiger';
 
 function createSyntheticSkinnedCylinder(): THREE.SkinnedMesh {
@@ -140,8 +140,54 @@ describe('Streamline fur strand generator & zero-slip quadruped gait solver', ()
     expect(tiger.rootZ()).toBeGreaterThan(0.4);
 
     const headBefore = tiger.headWorldPos().clone();
-    tiger.lookAt(new THREE.Vector3(2.0, 0.4, headBefore.z + 1.0), 1.0, simTime);
+    const muzzleBefore = tiger.muzzleWorldPos().clone();
+    tiger.lookAt(new THREE.Vector3(3.0, 0.4, headBefore.z + 1.0), 1.0, simTime);
     const headAfter = tiger.headWorldPos().clone();
-    expect(headAfter.distanceTo(headBefore)).toBeGreaterThan(0.002);
+    const muzzleAfter = tiger.muzzleWorldPos().clone();
+    expect(headAfter.distanceTo(headBefore)).toBeGreaterThan(0.01);
+    // Snout tip must swing laterally in bone-local space further than head center when turning toward +X
+    expect(muzzleAfter.x - muzzleBefore.x).toBeGreaterThan(
+      headAfter.x - headBefore.x + 0.025
+    );
+  });
+
+  it('centers tapetum lucidum eye caps and whiskers on the mesh actual anterior facial midline rather than nasal bridge', async () => {
+    const buf = readFileSync(resolve(process.cwd(), 'public/bengal_tiger.glb'));
+    const arrayBuffer = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+    const loader = createTigerGltfLoader();
+    const gltf = await new Promise<any>((res, rej) => loader.parse(arrayBuffer, '', res, rej));
+
+    let skinned: THREE.SkinnedMesh | null = null;
+    gltf.scene.traverse((obj: THREE.Object3D) => {
+      if ((obj as THREE.SkinnedMesh).isSkinnedMesh && !skinned) {
+        skinned = obj as THREE.SkinnedMesh;
+      }
+    });
+    expect(skinned).not.toBeNull();
+
+    const pos = skinned!.geometry.attributes.position;
+    let maxZ = -Infinity;
+    let noseX = 0;
+    for (let i = 0; i < pos.count; i++) {
+      const z = pos.getZ(i);
+      if (z > maxZ) {
+        maxZ = z;
+        noseX = pos.getX(i);
+      }
+    }
+
+    const features = buildTigerFeatures(
+      skinned!.geometry,
+      0,
+      [0, 1, 2, 3],
+      [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
+    );
+    const [eyeR, eyeL] = features.eyeCenters;
+    const eyeMidX = (eyeR.x + eyeL.x) * 0.5;
+
+    // Both orbital caps must straddle the true anterior snout/nasal-bridge midline symmetrically
+    expect(Math.abs(eyeMidX - noseX)).toBeLessThan(0.012);
+    expect(eyeR.x).toBeLessThan(noseX - 0.04);
+    expect(eyeL.x).toBeGreaterThan(noseX + 0.04);
   });
 });

@@ -73,7 +73,7 @@ export const TIGER_FUR_VERT_GLSL = /* glsl */ `
   uniform float uTex;
   uniform mat4 uBind;
   uniform float uTime, uFocus, uProj, uAperture, uDot, uFade, uGain, uTint, uRim, uOrg, uHidden, uMirror, uShine;
-  uniform float uWorldReveal, uWaterBounce;
+  uniform float uWorldReveal, uWaterBounce, uReducedMotion;
   uniform vec4 uPulse;     // seconds since each paw's last touchdown (LF, RF, LH, RH)
   uniform vec3 uChest;     // heart center in bind space (meters)
   uniform vec4 uGlint[3];  // 3 closest amber fireflies: xyz world pos, w glow
@@ -166,8 +166,10 @@ export const TIGER_FUR_VERT_GLSL = /* glsl */ `
       uOrg
     );
 
-    // Strand circulation comet (meter-scale arc length aLine.x)
-    float comet = aLine.y > 0.0 ? pow(fract((aLine.x - uTime * 0.075) / 0.16 + aLine.z), 11.0) : 0.0;
+    // Strand circulation comet (meter-scale arc length aLine.x; suppressed under prefers-reduced-motion)
+    float comet = aLine.y > 0.0
+      ? pow(fract((aLine.x - uTime * 0.075) / 0.16 + aLine.z), 11.0) * (1.0 - uReducedMotion)
+      : 0.0;
     float tip = aLine.y > 0.0
       ? smoothstep(0.0, 0.010, aLine.x) * smoothstep(0.0, 0.010, aLine.y - aLine.x)
       : 1.0;
@@ -202,7 +204,9 @@ export const TIGER_FUR_VERT_GLSL = /* glsl */ `
     // Subtle respiratory shimmer synced to 1.8s breath cycle
     float fur = uOrg * (1.0 - uHidden);
     b *= 1.0 + 0.14 * uOrg * sin(uTime * 6.283185 / ${BREATH_PERIOD_SEC.toFixed(1)} - dc * 3.5);
-    float twinkle = (step(0.935, aRnd.w) - spark) * pow(max(sin(uTime * (1.7 + aRnd.x) + 6.283185 * aRnd.z), 0.0), 14.0);
+    float twinkle = (step(0.935, aRnd.w) - spark)
+                  * pow(max(sin(uTime * (1.7 + aRnd.x) + 6.283185 * aRnd.z), 0.0), 14.0)
+                  * (1.0 - uReducedMotion);
     b *= 1.0 + 0.90 * fur * twinkle;
 
     // Dynamic lighting from the 3 closest warm-amber mangrove fireflies

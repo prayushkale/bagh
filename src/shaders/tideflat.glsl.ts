@@ -25,7 +25,7 @@ export const TIDEFLAT_WATER_VERT_GLSL = /* glsl */ `
 
 export const TIDEFLAT_WATER_FRAG_GLSL = /* glsl */ `
   ${COMMON_GLSL}
-  uniform float uTime, uFocus, uAperture, uFade, uWorldReveal;
+  uniform float uTime, uFocus, uAperture, uFade, uWorldReveal, uReducedMotion;
   uniform vec3 uTiger;
   uniform sampler2D uRefl;
   uniform mat4 uReflVP;
@@ -133,7 +133,7 @@ export const TIDEFLAT_WATER_FRAG_GLSL = /* glsl */ `
     float mean = 3.14159 * rad * rad;
     float far = smoothstep(0.25, 0.90, max(fw.x, fw.y));
     dots = mix(dots, mean, far);
-    float twinkle = 0.55 + 0.45 * sin(uTime * (0.9 + 2.1 * h2) + h * 30.0);
+    float twinkle = mix(0.55 + 0.45 * sin(uTime * (0.9 + 2.1 * h2) + h * 30.0), 0.78, uReducedMotion);
     dots *= (0.35 + 0.95 * h * h) * twinkle * mix(step(0.52, h2), 0.45, far);
     dots *= mix(0.08 * uWorldReveal, 1.0 + 0.95 * front, smoothstep(h * 0.82, h * 0.82 + 0.16, real));
 
@@ -150,7 +150,7 @@ export const TIDEFLAT_WATER_FRAG_GLSL = /* glsl */ `
     vec2 gfp = fract(gg) - 0.5 - (vec2(gh, hash2(gid + 9.1)) - 0.5) * 0.6;
     float glint = step(0.945, gh)
       * exp(-dot(gfp, gfp) / max(0.006, gpw * gpw * 0.25))
-      * pow(max(sin(uTime * (0.6 + 1.5 * gh) + gh * 90.0), 0.0), 8.0)
+      * mix(pow(max(sin(uTime * (0.6 + 1.5 * gh) + gh * 90.0), 0.0), 8.0), 0.15, uReducedMotion)
       * smoothstep(1.4, 0.25, gpw);
 
     float shoreE = wShore(p);
@@ -400,7 +400,7 @@ export const SPLASH_SPARKS_VERT_GLSL = /* glsl */ `
 export const RIVER_GLINTS_VERT_GLSL = /* glsl */ `
   ${COMMON_GLSL}
   ${WAKE_GLSL}
-  uniform float uTime, uFocus, uProj, uAperture, uFade, uMirror, uLZ, uWorldReveal;
+  uniform float uTime, uFocus, uProj, uAperture, uFade, uMirror, uLZ, uWorldReveal, uReducedMotion;
   attribute vec2 aL;
   varying vec3 vCol;
   varying float vBlur;
@@ -415,7 +415,11 @@ export const RIVER_GLINTS_VERT_GLSL = /* glsl */ `
       0.001,
       z
     );
-    float flash = pow(max(sin(uTime * (0.4 + 1.1 * hg) + hg * 80.0), 0.0), 10.0);
+    float flash = mix(
+      pow(max(sin(uTime * (0.4 + 1.1 * hg) + hg * 80.0), 0.0), 10.0),
+      0.22 * step(0.88, hg),
+      uReducedMotion
+    );
     if (uMirror > 0.5 || flash < 0.01 || wShore(p.xz) > -0.03) {
       gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       gl_PointSize = 0.0;
