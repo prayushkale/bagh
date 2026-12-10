@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.wrangler/
+.superpowers/
+test-results/
+playwright-report/
+scratch/
+.DS_Store
+*.log
