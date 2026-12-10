@@ -1,19 +1,22 @@
 """
 Modal.com Cloud GPU Builder for BAGH (Panthera tigris tigris).
 Never invokes local Blender on macOS. Runs official Blender 4.2 LTS (Linux x64)
-on an NVIDIA L4 GPU + 8 vCPU + 16 GB RAM Modal container, streams back:
+on an NVIDIA L4 GPU + 8 vCPU + 16 GB RAM Modal container to transform the reference-generated
+3D Bengal tiger sculpture into our production rigged, 2K-textured, 4-beat animated GLB:
   - public/bengal_tiger.glb
   - scratch/tiger_contact_sheet.png (Cycles L4 GPU 4-angle + stride-pose QA sheet)
 """
 
 from pathlib import Path
 import subprocess
+import urllib.request
 import modal
 
 BLENDER_VERSION = "4.2.4"
 BLENDER_TAR = f"blender-{BLENDER_VERSION}-linux-x64.tar.xz"
 BLENDER_URL_PRIMARY = f"https://download.blender.org/release/Blender4.2/{BLENDER_TAR}"
 BLENDER_URL_MIRROR = f"https://mirror.clarkson.edu/blender/release/Blender4.2/{BLENDER_TAR}"
+DEFAULT_RAW_GLB_URL = "https://v3b.fal.media/files/b/0ab5d8c5/HXQT3lCG7zaEIGQORcIdC_model.glb"
 
 image = (
     modal.Image.debian_slim(python_version="3.11")
@@ -54,11 +57,25 @@ app = modal.App("bagh-blender-tiger-builder")
     memory=16384,
     timeout=600,
 )
-def build_tiger_remote(worker_source: str) -> dict:
+def build_tiger_remote(worker_source: str, raw_glb_url: str = "", raw_glb_bytes: bytes = b"") -> dict:
     worker_path = Path("/tmp/blender_tiger_worker.py")
+    raw_in_glb = Path("/tmp/raw_tiger_input.glb")
     out_glb = Path("/tmp/bengal_tiger.glb")
     out_sheet = Path("/tmp/tiger_contact_sheet.png")
     worker_path.write_text(worker_source, encoding="utf-8")
+
+    if raw_glb_bytes:
+        raw_in_glb.write_bytes(raw_glb_bytes)
+        print(f"[Modal] Loaded {len(raw_glb_bytes) / 1024:.1f} KB uploaded raw tiger GLB")
+    elif raw_glb_url:
+        print(f"[Modal] Fetching raw 3D tiger mesh from {raw_glb_url}...")
+        try:
+            urllib.request.urlretrieve(raw_glb_url, str(raw_in_glb))
+        except Exception as exc:
+            raise RuntimeError(f"URL_FETCH_FAILED: {exc}") from exc
+        print(f"[Modal] Fetched {raw_in_glb.stat().st_size / 1024:.1f} KB raw tiger GLB")
+    else:
+        raise RuntimeError("Either raw_glb_url or raw_glb_bytes must be supplied")
 
     cmd = [
         "/opt/blender/blender",
@@ -69,6 +86,8 @@ def build_tiger_remote(worker_source: str) -> dict:
         "--python",
         str(worker_path),
         "--",
+        "--in-glb",
+        str(raw_in_glb),
         "--out-glb",
         str(out_glb),
         "--out-sheet",
@@ -94,11 +113,27 @@ def build_tiger_remote(worker_source: str) -> dict:
 def main():
     repo_root = Path(__file__).resolve().parent.parent
     worker_file = repo_root / "scripts" / "blender_tiger_worker.py"
+    local_raw_glb = repo_root / "scratch" / "hunyuan_raw_tiger.glb"
     public_glb = repo_root / "public" / "bengal_tiger.glb"
     scratch_sheet = repo_root / "scratch" / "tiger_contact_sheet.png"
 
-    print(f"[Modal] Dispatching Blender {BLENDER_VERSION} build on NVIDIA L4 GPU (8 vCPU, 16 GB RAM)...")
-    result = build_tiger_remote.remote(worker_file.read_text(encoding="utf-8"))
+    print(f"[Modal] Dispatching Blender {BLENDER_VERSION} rigging & Cycles QA build on NVIDIA L4 GPU...")
+    # Try fast cloud fetch first; fall back to local cached bytes if CDN URL expired
+    try:
+        result = build_tiger_remote.remote(
+            worker_file.read_text(encoding="utf-8"),
+            raw_glb_url=DEFAULT_RAW_GLB_URL,
+            raw_glb_bytes=b"",
+        )
+    except Exception as exc:
+        if "URL_FETCH_FAILED" not in str(exc) or not local_raw_glb.exists():
+            raise
+        print(f"[Modal] Remote URL fetch failed ({exc}); uploading local cached {local_raw_glb}...")
+        result = build_tiger_remote.remote(
+            worker_file.read_text(encoding="utf-8"),
+            raw_glb_url="",
+            raw_glb_bytes=local_raw_glb.read_bytes(),
+        )
 
     public_glb.parent.mkdir(parents=True, exist_ok=True)
     scratch_sheet.parent.mkdir(parents=True, exist_ok=True)
