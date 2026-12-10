@@ -2,6 +2,13 @@
   "name": "bagh",
   "private": true,
   "version": "1.0.0",
+  "description": "Scroll-driven WebGL nocturne: a GPU-skinned bioluminescent Bengal tiger wading a Sundarbans tideflat.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/prayushkale/bagh.git"
+  },
+  "homepage": "https://bagh.prayushkale.workers.dev",
   "type": "module",
   "scripts": {
     "build:asset": "uv run --with modal modal run scripts/modal_build_tiger.py",
