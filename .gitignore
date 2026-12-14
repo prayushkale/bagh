@@ -2,9 +2,13 @@ node_modules/
 dist/
 .wrangler/
 .superpowers/
+.impeccable/
 test-results/
 playwright-report/
 scratch/
 .DS_Store
 *.log
 __pycache__/
+.env
+.env.*
+!.env.example
