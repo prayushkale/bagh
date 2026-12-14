@@ -107,8 +107,10 @@ export function analyzeQuadrupedGait(
       if (track[k].y < minY) minY = track[k].y;
     }
 
-    // Full-scale 1m tiger paw stance threshold: within 10 mm of lowest bone height
-    const inStance = track.map((p) => p.y <= minY + 0.01);
+    // Detect exact swing-to-stance water-surface entry: pick the start of the longest
+    // continuous low-height stance run so tiny pelvis-bob ripples can never trigger false crossings
+    const stanceEps = 0.012;
+    const inStance = track.map((p) => p.y <= minY + stanceEps);
 
     for (let k = 0; k < steps; k++) {
       if (inStance[k] && inStance[k + 1]) {
@@ -122,24 +124,30 @@ export function analyzeQuadrupedGait(
       }
     }
 
-    let tdStep = 0;
-    let liftStep = Math.floor(steps * 0.6);
-
+    // Find the longest cyclic contiguous run of `inStance === true`
+    let bestStart = 0;
+    let bestLen = 0;
     for (let k = 0; k < steps; k++) {
       const prev = (k - 1 + steps) % steps;
       if (inStance[k] && !inStance[prev]) {
-        tdStep = k;
-        break;
-      }
-    }
-    for (let k = 0; k < steps; k++) {
-      const prev = (k - 1 + steps) % steps;
-      if (!inStance[k] && inStance[prev]) {
-        liftStep = k;
-        break;
+        let len = 0;
+        while (len < steps && inStance[(k + len) % steps]) len++;
+        if (len > bestLen) {
+          bestLen = len;
+          bestStart = k;
+        }
       }
     }
 
+    const tdPrev = (bestStart - 1 + steps) % steps;
+    const targetY = minY + stanceEps;
+    const denom = track[tdPrev].y - track[bestStart].y;
+    const tdFrac =
+      Math.abs(denom) > 1e-6 ? Math.min(Math.max((track[tdPrev].y - targetY) / denom, 0), 1) : 0;
+    const liftStep = (bestStart + bestLen) % steps;
+
+    const exactStep = (tdPrev + tdFrac) % steps;
+    const atPos = track[tdPrev].clone().lerp(track[bestStart], tdFrac);
     const name = pawBoneNames[idx];
     const isForepaw = name.includes('PawF') || idx < 2;
     return {
@@ -147,9 +155,9 @@ export function analyzeQuadrupedGait(
       name,
       isForepaw,
       minY,
-      phase: (tdStep / steps) * duration,
+      phase: (exactStep / steps) * duration,
       lift: (liftStep / steps) * duration,
-      at: track[tdStep].clone(),
+      at: atPos,
     };
   });
 

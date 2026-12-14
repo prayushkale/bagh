@@ -149,9 +149,34 @@ describe('Streamline fur strand generator & zero-slip quadruped gait solver', ()
     expect(muzzleAfter.x - muzzleBefore.x).toBeGreaterThan(
       headAfter.x - headBefore.x + 0.025
     );
+    expect(tiger.triggerRoar(simTime)).toBe(true);
+    tiger.update(simTime + 0.5, dt);
+    expect(tiger.roarState().active).toBe(true);
+    expect(tiger.triggerRoar(simTime + 1.5)).toBe(false);
+    tiger.update(simTime + 3, dt);
+    expect(tiger.roarState().active).toBe(false);
+    expect(tiger.triggerRoar(simTime + 3, 1)).toBe(true);
+
+    const hull = tiger.group.children.find(child => child instanceof THREE.SkinnedMesh);
+    expect(hull).toBeDefined();
+    const { position, skinIndex, skinWeight } = hull!.geometry.attributes;
+    const head = hull!.skeleton.bones.findIndex(bone => bone.name === 'tiger_Head');
+    // Both orbital regions on the bundled GLB must stay rigid when the ears pin.
+    for (const x of [-0.077, 0.085]) {
+      const center = new THREE.Vector3(x, 0.95, 0.94);
+      const point = new THREE.Vector3();
+      let count = 0;
+      for (let i = 0; i < position.count; i++) {
+        if (point.fromBufferAttribute(position, i).distanceTo(center) > 0.016) continue;
+        count++;
+        expect(skinIndex.getX(i)).toBe(head);
+        expect(skinWeight.getX(i)).toBeCloseTo(1);
+      }
+      expect(count).toBeGreaterThan(2);
+    }
   });
 
-  it('centers tapetum lucidum eye caps and whiskers on the mesh actual anterior facial midline rather than nasal bridge', async () => {
+  it('centers tapetum lucidum eye sockets and whiskers on the mesh actual anterior facial midline rather than nasal bridge', async () => {
     const buf = readFileSync(resolve(process.cwd(), 'public/bengal_tiger.glb'));
     const arrayBuffer = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
     const loader = createTigerGltfLoader();

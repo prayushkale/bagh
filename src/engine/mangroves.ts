@@ -167,7 +167,12 @@ export interface MangroveSystem {
     headPos: THREE.Vector3,
     camera: THREE.PerspectiveCamera,
     isMobile: boolean,
-    tigerGlints?: THREE.Vector4[]
+    tigerGlints?: THREE.Vector4[],
+    fx?: {
+      roarOrigin?: THREE.Vector3;
+      roarImpulse?: number;
+      pointerAttract?: THREE.Vector4;
+    }
   ) => void;
 }
 
@@ -925,6 +930,10 @@ export function createMangroveEcosystem(
   flyGeo.setAttribute('aK', new THREE.BufferAttribute(kinds, 1));
   flyGeo.setDrawRange(0, totalFlies);
 
+  const roarOriginUniform = { value: new THREE.Vector3() };
+  const roarImpulseUniform = { value: 0 };
+  const pointerAttractUniform = { value: new THREE.Vector4(0, 0, 0, 0) };
+
   const fireflies = new THREE.Points(
     flyGeo,
     new THREE.ShaderMaterial({
@@ -932,6 +941,9 @@ export function createMangroveEcosystem(
         ...shared,
         ...wakeUniforms,
         uHead: headUniform,
+        uRoarOrigin: roarOriginUniform,
+        uRoarImpulse: roarImpulseUniform,
+        uPointerAttract: pointerAttractUniform,
       },
       vertexShader: FIREFLIES_VERT_GLSL,
       fragmentShader: FIREFLIES_FRAG_GLSL,
@@ -949,8 +961,15 @@ export function createMangroveEcosystem(
     reeds,
     fireflies,
 
-    update(rootZ, headPos, camera, isMobile, tigerGlints) {
+    update(rootZ, headPos, camera, isMobile, tigerGlints, fx) {
       headUniform.value.copy(headPos);
+      if (fx?.roarOrigin) roarOriginUniform.value.copy(fx.roarOrigin);
+      roarImpulseUniform.value = fx?.roarImpulse ?? 0;
+      if (fx?.pointerAttract) {
+        pointerAttractUniform.value.copy(fx.pointerAttract);
+      } else {
+        pointerAttractUniform.value.w = 0;
+      }
       reedOrigin.set(0, Math.floor(rootZ / REED_CELL_SIZE));
 
       // Mobile (< 768px) budget: scale background reed & air-mote draw ranges cleanly by whole shuffled blades

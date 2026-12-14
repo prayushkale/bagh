@@ -2,8 +2,8 @@ import { COMMON_GLSL, WAKE_GLSL } from './common.glsl';
 
 export const MAX_TREES_PER_SLOT = 14;
 export const REED_CELL_SIZE = 0.048;
-export const FIREFLY_COUNT = 300;
-export const AIR_MOTE_COUNT = 3200;
+export const FIREFLY_COUNT = 460;
+export const AIR_MOTE_COUNT = 3800;
 export const FIREFLY_BOX_W = 6;
 export const FIREFLY_BOX_L = 10;
 export const FIREFLY_BOX_Z_OFFSET = 6;
@@ -47,7 +47,7 @@ export const MANGROVE_POINTS_VERT_GLSL = /* glsl */ `
     gl_Position = projectionMatrix * mv;
     vec2 ndc = abs(gl_Position.xy) / max(gl_Position.w, 1e-4);
 
-    if (depth < 0.04 || ndc.x > 1.04 || ndc.y > 1.04 || (uMirror > 0.5 && (p.y < 0.0 || tier > 1.5 || depth > 16.0))) {
+    if (depth < 0.25 || ndc.x > 1.04 || ndc.y > 1.04 || (uMirror > 0.5 && (p.y < 0.0 || tier > 1.5 || depth > 16.0))) {
       gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       gl_PointSize = 0.0;
       vCol = vec3(0.0);
@@ -85,27 +85,28 @@ export const MANGROVE_POINTS_VERT_GLSL = /* glsl */ `
     float b;
     vec3 col;
     if (isLeaf) {
-      float tw = 0.62 + 0.38 * sin(uTime * (0.48 + 1.1 * hr) + hr * 40.0);
-      b = (0.30 + 0.60 * rs) * tw * (0.24 * uWorldReveal * uWorldReveal + 0.65 * w + 0.70 * saffronCast) * 1.15
-        * (1.0 + 0.95 * smoothstep(2.5, 9.5, depth));
-      vec3 darkMangrove = vec3(0.015, 0.14, 0.13);
-      vec3 moonTeal = vec3(0.06, 0.38, 0.34);
-      vec3 warmRim = vec3(0.92, 0.46, 0.12);
-      col = mix(darkMangrove, moonTeal, hr * hr * 0.72);
-      col = mix(col, warmRim, clamp(saffronCast * 0.58, 0.0, 0.78));
+      float tw = 0.65 + 0.35 * sin(uTime * (0.55 + 1.2 * hr) + hr * 40.0);
+      b = (0.34 + 0.58 * rs) * tw * (0.32 * uWorldReveal + 0.68 * w + 0.72 * saffronCast) * 1.20
+        * (1.0 + 0.90 * smoothstep(2.4, 9.5, depth));
+      vec3 darkMangrove = vec3(0.02, 0.17, 0.17);
+      vec3 moonTeal = vec3(0.08, 0.48, 0.44);
+      vec3 warmRim = vec3(0.98, 0.48, 0.12);
+      col = mix(darkMangrove, moonTeal, 0.22 + hr * hr * 0.72);
+      col = mix(col, warmRim, clamp(saffronCast * 0.62, 0.0, 0.80));
     } else {
-      float rim = pow(1.0 - abs(dot(n, V)), 2.1);
-      float pulse = pow(0.5 + 0.5 * sin(s * 2.6 - uTime * (isGold ? 1.4 : 0.85) + rs * (isGold ? 0.0 : 1.2)), isGold ? 22.0 : 12.0);
-      b = ((0.38 + 0.62 * rs * rs) * (0.75 + 1.75 * rim) * (0.30 * uWorldReveal + w + 1.15 * saffronCast)
-        + pulse * (0.25 + 0.75 * w) * uWorldReveal) * 1.65;
-      // Wet mangrove prop-root bark: cool estuarine cyan near water level, warm molten saffron facing the tiger!
-      float lowWaterBounce = exp(-max(p.y, 0.0) / 0.45) * w;
-      vec3 barkBase = mix(vec3(0.02, 0.14, 0.16), vec3(0.12, 0.48, 0.48), hr * rs);
-      barkBase = mix(barkBase, vec3(0.24, 0.88, 0.82), clamp(lowWaterBounce * 0.65, 0.0, 0.72));
-      col = mix(barkBase, vec3(0.95, 0.45, 0.11), clamp(saffronCast / max(0.35 + w + saffronCast, 1e-4), 0.0, 0.86));
+      float rim1 = clamp(1.0 - abs(dot(n, V)), 0.0, 1.0);
+      float rim = rim1 * rim1;
+      float pulse = pow(max(0.5 + 0.5 * sin(s * 2.6 - uTime * (isGold ? 1.5 : 0.9) + rs * (isGold ? 0.0 : 1.2)), 1e-5), isGold ? 18.0 : 10.0);
+      b = ((0.38 + 0.56 * rs * rs) * (0.78 + 1.65 * rim) * (0.34 * uWorldReveal + w + 1.15 * saffronCast)
+        + pulse * (0.28 + 0.72 * w) * uWorldReveal) * 1.55;
+      // Wet mangrove prop-root bark: rich emerald-teal near water, warm molten amber facing tiger!
+      float lowWaterBounce = exp(-max(p.y, 0.0) / 0.52) * w;
+      vec3 barkBase = mix(vec3(0.03, 0.18, 0.20), vec3(0.12, 0.52, 0.52), hr * rs);
+      barkBase = mix(barkBase, vec3(0.18, 0.88, 0.82), clamp(lowWaterBounce * 0.68, 0.0, 0.74));
+      col = mix(barkBase, vec3(0.98, 0.46, 0.11), clamp(saffronCast / max(0.35 + w + saffronCast, 1e-4), 0.0, 0.86));
       if (isGold) {
-        col = vec3(1.0, 0.68, 0.24);
-        b = (1.4 + 2.8 * pulse) * (0.35 * uWorldReveal + w + saffronCast) * (0.7 + 0.3 * sin(uTime * 1.9 + hr * 30.0));
+        col = vec3(1.0, 0.70, 0.24);
+        b = (1.45 + 2.6 * pulse) * (0.38 * uWorldReveal + w + saffronCast) * (0.72 + 0.28 * sin(uTime * 1.9 + hr * 30.0));
       }
     }
 
@@ -124,7 +125,7 @@ export const MANGROVE_POINTS_VERT_GLSL = /* glsl */ `
     float sz = max(sqrt(px * px + coc * coc), 1.0);
     gl_PointSize = min(sz, 56.0);
     vBlur = clamp(coc / sz, 0.0, 1.0);
-    vCol = col * b * GAIN * (px * px) / (sz * sz) * pow(fg, 0.6) * uFade;
+    vCol = clamp(col * b * GAIN * (px * px) / (sz * sz) * pow(max(fg, 1e-5), 0.6) * uFade, vec3(0.0), vec3(10.0));
   }
 `;
 
@@ -164,11 +165,11 @@ export const MANGROVE_OCCLUDER_FRAG_GLSL = /* glsl */ `
   varying vec2 vBodyDelta;
   varying vec2 vHeadDelta;
   void main() {
-    if ((uMirror > 0.5 && vY < 0.0) || vDepth < 0.65) discard;
+    if ((uMirror > 0.5 && vY < 0.0) || vDepth < 0.92) discard;
     if (vTigerDepth > 0.2 && vDepth < vTigerDepth - 0.35) {
       if (length(vBodyDelta) < 0.34 || length(vHeadDelta) < 0.24) discard;
     }
-    gl_FragColor = vec4(0.004, 0.006, 0.010, 1.0);
+    gl_FragColor = vec4(0.012, 0.026, 0.036, 1.0);
   }
 `;
 
@@ -214,8 +215,16 @@ export const MARSH_REEDS_VERT_GLSL = /* glsl */ `
     vec3 p = vec3(root.x + bend.x, h0 - 0.004 + L * k * (1.0 - 0.24 * k * dot(lean, lean)), root.y + bend.y);
 
     vec4 mv = viewMatrix * vec4(p, 1.0);
+    float rawDepth = -mv.z;
+    if (rawDepth < 0.25) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      gl_PointSize = 0.0;
+      vCol = vec3(0.0);
+      vBlur = 0.0;
+      return;
+    }
     gl_Position = projectionMatrix * mv;
-    float depth = max(-mv.z, 0.02);
+    float depth = max(rawDepth, 0.25);
 
     // Keep tiger head silhouette clear
     vec4 headClip = projectionMatrix * viewMatrix * vec4(uHead, 1.0);
@@ -245,7 +254,7 @@ export const MARSH_REEDS_VERT_GLSL = /* glsl */ `
     float s = max(sqrt(px * px + coc * coc), 1.0);
     gl_PointSize = min(s, 40.0);
     vBlur = clamp(coc / s, 0.0, 1.0);
-    vCol = col * b * 0.38 * (px * px) / (s * s) * fog(length(p - cameraPosition)) * uFade;
+    vCol = col * b * 0.62 * (px * px) / (s * s) * fog(length(p - cameraPosition)) * uFade;
   }
 `;
 
@@ -254,6 +263,9 @@ export const FIREFLIES_VERT_GLSL = /* glsl */ `
   ${WAKE_GLSL}
   uniform float uTime, uFocus, uProj, uAperture, uFade, uMirror, uWorldReveal, uReducedMotion;
   uniform vec3 uHead;
+  uniform vec3 uRoarOrigin;
+  uniform float uRoarImpulse;
+  uniform vec4 uPointerAttract; // xyz world target, w strength (0..1)
   attribute vec4 aS;
   attribute float aK;     // 0 humid air mote, 1 pale-cyan firefly, 2 warm-amber firefly
   attribute float aFlash;
@@ -287,9 +299,21 @@ export const FIREFLIES_VERT_GLSL = /* glsl */ `
     vec2 m;
     p.y += max(wHeight(p.xz, m, 0.0), 0.0);
 
+    // Interactive magic: roar scatters fireflies & spores outward; hover cursor gently attracts nearby fireflies!
+    if (uRoarImpulse > 0.001) {
+      vec3 away = p - uRoarOrigin;
+      float rd = length(away) + 0.08;
+      p += normalize(away + vec3(0.0, 1e-5, 0.0)) * uRoarImpulse * (isFirefly ? 0.85 : 0.45) * exp(-rd / 3.4);
+    }
+    if (isFirefly && uPointerAttract.w > 0.01) {
+      vec3 toPtr = uPointerAttract.xyz - p;
+      float pd = length(toPtr) + 0.1;
+      p += toPtr * (0.35 * uPointerAttract.w * exp(-pd / 2.6));
+    }
+
     vec4 mv = viewMatrix * vec4(p, 1.0);
     float depth = -mv.z;
-    if (depth < 0.05 || edge <= 0.0 || (uMirror > 0.5 && p.y < 0.0)) CULL_FLY
+    if (depth < 0.25 || edge <= 0.0 || (uMirror > 0.5 && p.y < 0.0)) CULL_FLY
     gl_Position = projectionMatrix * mv;
 
     float w = max(wake(p) - 0.14, 0.0);
@@ -310,21 +334,21 @@ export const FIREFLIES_VERT_GLSL = /* glsl */ `
 
     if (isFirefly) {
       float isAmber = step(1.5, aK);
-      col = mix(vec3(0.32, 0.96, 0.88), vec3(1.0, 0.72, 0.25), isAmber);
-      b = (2.1 + 5.2 * aFlash) * (0.65 + 1.8 * w) * uWorldReveal * headClear;
-      size = 0.005 + 0.005 * h2 * h2;
-      b *= mix(1.0, 0.75 * exp(-p.y / 0.7), uMirror);
+      col = mix(vec3(0.22, 0.98, 0.92), vec3(1.0, 0.76, 0.22), isAmber);
+      b = (2.6 + 5.6 * aFlash) * (0.72 + 1.7 * w + 1.2 * uRoarImpulse) * (0.50 + 0.50 * uWorldReveal) * headClear;
+      size = 0.0058 + 0.0055 * h2 * h2;
+      b *= mix(1.0, 0.75 * exp(-p.y / 0.80), uMirror);
     } else {
       float tLit = tigerLight(p, normalize(cameraPosition - p));
-      col = mix(vec3(0.24, 0.86, 0.82), vec3(1.0, 0.62, 0.22), clamp(tLit * 2.5, 0.0, 0.85));
+      col = mix(vec3(0.20, 0.88, 0.86), vec3(1.0, 0.66, 0.20), clamp(tLit * 2.5, 0.0, 0.85));
       float glint = mix(
-        pow(max(sin(t * (1.0 + 2.0 * h1) + 6.28 * h2), 0.0), 22.0),
-        0.12,
+        pow(max(sin(t * (1.1 + 2.1 * h1) + 6.28 * h2), 1e-5), 18.0),
+        0.14,
         uReducedMotion
       );
-      b = (0.85 + 5.5 * glint) * (0.35 * uWorldReveal + 2.2 * w * uWorldReveal + 3.2 * tLit) * headClear;
-      size = 0.0018 + 0.0018 * h1 * h1;
-      b *= mix(1.0, exp(-p.y / 0.25), uMirror);
+      b = (0.85 + 4.8 * glint) * (0.42 * uWorldReveal + 1.9 * w * uWorldReveal + 2.9 * tLit) * headClear;
+      size = 0.0019 + 0.0018 * h1 * h1;
+      b *= mix(1.0, exp(-p.y / 0.30), uMirror);
     }
 
     b *= edge * smoothstep(0.08, 0.32, depth);

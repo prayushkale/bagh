@@ -29,13 +29,19 @@
 }
 
 :root {
-  --bg-obsidian: #020306;
-  --ink-ivory: #f4ede1;
-  --ink-parchment: #dfd5c5;
-  --ink-muted: rgba(232, 221, 204, 0.72);
-  --saffron-ember: #e87a24;
-  --noctiluca-cyan: #5ce6d8;
-  --hairline: rgba(244, 237, 225, 0.18);
+  --bg-estuary: #06131c;
+  --surface-dossier: rgba(10, 31, 42, 0.90);
+  --surface-elevated: rgba(20, 62, 78, 0.86);
+  --surface-pill: rgba(6, 19, 28, 0.72);
+  --ink-ivory: #fbf5e9;
+  --ink-parchment: #e4dec9;
+  --ink-muted: #b8c7cc;
+  --saffron-ember: #ff8a2b;
+  --saffron-soft: rgba(255, 138, 43, 0.22);
+  --noctiluca-cyan: #38f5e6;
+  --noctiluca-soft: rgba(56, 245, 230, 0.18);
+  --hairline: rgba(251, 245, 233, 0.22);
+  --hairline-strong: rgba(251, 245, 233, 0.42);
   --font-display: "Cormorant Garamond", "Iowan Old Style", "Palatino Linotype", Baskerville, Georgia, serif;
   --font-body: "Plus Jakarta Sans", "Avenir Next", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
@@ -47,9 +53,10 @@ body {
   width: 100%;
   max-width: 100%;
   overflow-x: clip;
-  background-color: var(--bg-obsidian);
+  background-color: var(--bg-estuary);
   color: var(--ink-ivory);
   font-family: var(--font-body);
+  font-size: 16px;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -62,14 +69,15 @@ body {
   max-width: 100%;
   z-index: 1;
   touch-action: pan-y;
-}
-
-#webgl-stage.orbit-active {
   cursor: grab;
 }
 
-#webgl-stage.orbit-active:active {
+#webgl-stage:active {
   cursor: grabbing;
+}
+
+#webgl-stage.tiger-hover {
+  cursor: pointer;
 }
 
 #webgl-stage.free-roam-active,
@@ -85,16 +93,16 @@ body {
   touch-action: pan-y;
 }
 
-/* Invisible 550vh scroll track driving the 5-chapter sensory choreography */
+/* 560vh continuous scroll track driving the 5-chapter monograph choreography */
 #scroll-track {
   position: relative;
   width: 100%;
-  height: 550vh;
+  height: 560vh;
   z-index: 2;
   pointer-events: none;
 }
 
-/* Diegetic UI layer: pointer-events pass straight through to water & camera drag except on tactile marks */
+/* Diegetic UI layer: pointer-events pass straight through to water, tiger, & orbit drag except on controls */
 #diegetic-ui {
   position: fixed;
   inset: 0;
@@ -103,11 +111,13 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: clamp(1.1rem, 2.6vw, 2.4rem);
+  padding: clamp(1rem, 2.2vw, 2rem);
 }
 
-/* Minimal top row: quiet binomial mark left, mobile overflow drawer trigger hidden on desktop */
+/* Top Anchor Row */
 .top-anchor {
+  position: relative;
+  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -116,142 +126,449 @@ body {
   min-width: 0;
 }
 
+.brand-cluster {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
 .binomial-mark {
   font-family: var(--font-display);
   font-size: 0.94rem;
+  font-weight: 500;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--ink-muted);
+  color: var(--ink-ivory);
+  background: var(--surface-pill);
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  padding: 0.45rem 0.95rem;
+  backdrop-filter: blur(12px);
   margin: 0;
   min-width: 0;
 }
 
-/* Asymmetric lower-left poetic spread — zero glassmorphic box, feather-soft darkroom veil for >=7:1 contrast */
-.chapter-spread {
-  position: relative;
-  max-width: min(30rem, calc(100vw - 4.75rem));
-  min-width: 0;
-  margin-top: auto;
-  margin-bottom: clamp(0.4rem, 1.5vh, 1.2rem);
-  padding: 0.5rem 0;
-  transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+.mode-chip {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.65rem 0.35rem 0.75rem;
+  border-radius: 999px;
+  background: var(--surface-dossier);
+  border: 1px solid rgba(56, 245, 230, 0.45);
+  color: var(--ink-ivory);
+  font-size: 0.8125rem;
+  backdrop-filter: blur(12px);
 }
 
-.chapter-spread::before {
-  content: "";
+.mode-chip[hidden] {
+  display: none;
+}
+
+.mode-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--noctiluca-cyan);
+  box-shadow: 0 0 8px var(--noctiluca-cyan);
+  flex-shrink: 0;
+}
+
+.mode-resume-btn {
+  appearance: none;
+  background: rgba(56, 245, 230, 0.18);
+  border: 1px solid rgba(56, 245, 230, 0.42);
+  border-radius: 999px;
+  color: var(--ink-ivory);
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0.25rem 0.6rem;
+  min-height: 28px;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.mode-resume-btn:hover,
+.mode-resume-btn:focus-visible {
+  background: rgba(56, 245, 230, 0.32);
+  border-color: var(--noctiluca-cyan);
+  outline: 2px solid var(--noctiluca-cyan);
+  outline-offset: 2px;
+}
+
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.tactile-pill {
+  pointer-events: auto;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.48rem;
+  min-height: 44px;
+  padding: 0 1rem;
+  border-radius: 999px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface-pill);
+  backdrop-filter: blur(12px);
+  color: var(--ink-ivory);
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 0.22s ease, border-color 0.22s ease, transform 0.22s ease;
+}
+
+.tactile-pill:hover,
+.tactile-pill:focus-visible {
+  background: var(--surface-elevated);
+  border-color: var(--noctiluca-cyan);
+  outline: 2px solid var(--noctiluca-cyan);
+  outline-offset: 2px;
+}
+
+.tactile-pill[aria-expanded="true"] {
+  border-color: var(--saffron-ember);
+  background: rgba(255, 138, 43, 0.18);
+}
+
+.pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--saffron-ember);
+  box-shadow: 0 0 8px var(--saffron-ember);
+}
+
+.mobile-tuning-toggle {
+  display: none;
+}
+
+/* 3D Projected Interactive Anatomy Pins */
+.anatomy-pins-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.anatomy-pins-layer.active {
+  opacity: 1;
+}
+
+.pin-leaders {
   position: absolute;
-  inset: -2.2rem -2.8rem -2.2rem -2.2rem;
-  background: radial-gradient(
-    ellipse at 28% 58%,
-    rgba(2, 3, 6, 0.76) 0%,
-    rgba(2, 3, 6, 0.38) 55%,
-    rgba(2, 3, 6, 0) 100%
-  );
-  z-index: -1;
+  inset: 0;
+  stroke: var(--noctiluca-cyan);
+  stroke-opacity: 0.52;
+  stroke-width: 1px;
+}
+
+.pin-short,
+.chapter-spread.inspecting .chapter-facts {
+  display: none;
+}
+
+.chapter-spread.choosing-pin {
+  visibility: hidden;
+  opacity: 0;
+}
+
+.chapter-spread.inspecting .chapter-title {
+  font-size: clamp(1.6rem, 3vw, 2.3rem);
+}
+
+.anatomy-pin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  appearance: none;
+  background: rgba(6, 19, 28, 0.84);
+  border: 1px solid rgba(56, 245, 230, 0.58);
+  border-radius: 999px;
+  padding: 0.38rem 0.78rem 0.38rem 0.58rem;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--ink-ivory);
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 0 18px rgba(56, 245, 230, 0.25);
+  transition: border-color 0.2s ease, background-color 0.2s ease, opacity 0.2s ease;
+}
+
+.anatomy-pin:hover,
+.anatomy-pin:focus-visible {
+  background: rgba(20, 62, 78, 0.94);
+  border-color: var(--saffron-ember);
+  box-shadow: 0 0 22px rgba(255, 138, 43, 0.4);
+  outline: 2px solid var(--saffron-ember);
+  outline-offset: 2px;
+}
+
+.pin-diamond {
+  width: 9px;
+  height: 9px;
+  background: var(--noctiluca-cyan);
+  transform: rotate(45deg);
+  box-shadow: 0 0 8px var(--noctiluca-cyan);
+  flex-shrink: 0;
+}
+
+.anatomy-pin:is(:hover, :focus-visible) .pin-diamond {
+  background: var(--saffron-ember);
+  box-shadow: 0 0 10px var(--saffron-ember);
+}
+
+/* Unmistakable First-Viewport Luminous Scroll Beacon (top-center open sky: zero overlap with tiger or controls!) */
+.scroll-beacon {
+  pointer-events: auto;
+  position: fixed;
+  left: 50%;
+  top: clamp(0.95rem, 2vw, 1.75rem);
+  transform: translateX(-50%);
+  z-index: 5;
+  appearance: none;
+  background: rgba(6, 19, 28, 0.78);
+  border: 1px solid rgba(255, 138, 43, 0.52);
+  border-radius: 999px;
+  padding: 0.45rem 1.2rem 0.42rem 1.2rem;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.16rem;
+  color: var(--ink-ivory);
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 8px 28px rgba(6, 19, 28, 0.65), 0 0 24px rgba(56, 245, 230, 0.18);
+  transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.25s ease;
+}
+
+.scroll-beacon:hover,
+.scroll-beacon:focus-visible {
+  border-color: var(--noctiluca-cyan);
+  outline: 2px solid var(--noctiluca-cyan);
+  outline-offset: 2px;
+}
+
+.scroll-beacon.hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%) translateY(-12px);
+}
+
+.scroll-beacon-label {
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-ivory);
+}
+
+.scroll-beacon-sub {
+  font-size: 0.75rem;
+  color: var(--ink-parchment);
+  letter-spacing: 0.03em;
+}
+
+.scroll-beacon-thread {
+  position: relative;
+  width: 2px;
+  height: 22px;
+  border-radius: 2px;
+  background: rgba(251, 245, 233, 0.22);
+  overflow: hidden;
+  margin-top: 0.15rem;
+}
+
+.scroll-beacon-drop {
+  position: absolute;
+  left: 0;
+  top: -10px;
+  width: 2px;
+  height: 12px;
+  background: linear-gradient(to bottom, var(--saffron-ember), var(--noctiluca-cyan));
+  border-radius: 2px;
+  animation: beaconDrop 1.75s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+
+.scroll-chevron {
+  width: 14px;
+  height: 8px;
+  color: var(--noctiluca-cyan);
+  animation: beaconBob 1.75s ease-in-out infinite;
+}
+
+@keyframes beaconDrop {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(32px);
+    opacity: 0;
+  }
+}
+
+@keyframes beaconBob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(3px);
+  }
+}
+
+/* Live Interaction Hint Toast */
+.interaction-toast {
+  position: fixed;
+  top: 4.75rem;
+  left: 50%;
+  transform: translateX(-50%) translateY(-6px);
+  z-index: 6;
+  padding: 0.5rem 1rem;
+  border-radius: 999px;
+  background: var(--surface-dossier);
+  border: 1px solid rgba(255, 138, 43, 0.45);
+  color: var(--ink-ivory);
+  font-size: 0.875rem;
+  backdrop-filter: blur(12px);
+  opacity: 0;
+  transition: opacity 0.28s ease, transform 0.28s ease;
   pointer-events: none;
 }
 
-.chapter-spread.receded {
-  max-width: min(23rem, calc(100vw - 4.5rem));
-  opacity: 0.82;
+.interaction-toast.visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
 }
 
-.chapter-numeral {
-  display: block;
-  font-family: var(--font-display);
-  font-size: 0.92rem;
-  font-weight: 500;
-  letter-spacing: 0.22em;
-  color: var(--saffron-ember);
-  margin-bottom: 0.35rem;
-}
-
-.chapter-title {
-  font-family: var(--font-display);
-  font-weight: 400;
-  font-size: clamp(2.25rem, 4.9vw, 4.5rem);
-  line-height: 0.97;
-  letter-spacing: -0.018em;
-  color: var(--ink-ivory);
-  margin: 0 0 0.55rem 0;
-  overflow-wrap: break-word;
-}
-
-.chapter-spread.receded .chapter-title {
-  font-size: clamp(1.45rem, 2.3vw, 2.05rem);
-}
-
-.chapter-subtitle {
-  font-family: var(--font-display);
-  font-style: italic;
-  font-size: clamp(1rem, 1.35vw, 1.18rem);
-  color: var(--ink-parchment);
-  margin: 0 0 0.55rem 0;
-}
-
-.chapter-verse {
-  font-family: var(--font-body);
-  font-size: clamp(0.95rem, 1.12vw, 1.06rem);
-  line-height: 1.56;
-  font-weight: 400;
-  color: var(--ink-parchment);
-  margin: 0;
-  max-width: 38ch;
-}
-
-.scroll-whisper {
-  display: inline-block;
-  margin-top: 0.85rem;
-  font-size: 0.76rem;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--ink-muted);
-}
-
-/* Right-Edge Vertical 5-Node Chapter Compass */
+/* Right-Edge Luminous Tide-Gauge Progress Spine & 5-Node Chapter Compass */
 .chapter-rail {
   position: fixed;
-  right: clamp(0.85rem, 2.2vw, 2.1rem);
+  right: clamp(0.75rem, 2vw, 1.85rem);
   top: 50%;
   transform: translateY(-50%);
   z-index: 5;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 0.35rem;
+  align-items: flex-end;
+  gap: 0.15rem;
+  padding: 0.35rem 0.45rem 0.35rem 0.3rem;
+  border-radius: 999px;
+  background: rgba(6, 19, 28, 0.66);
+  border: 1px solid var(--hairline);
+  backdrop-filter: blur(10px);
   pointer-events: auto;
+}
+
+.tide-gauge-track {
+  position: absolute;
+  right: 12px;
+  top: 20px;
+  bottom: 20px;
+  width: 2px;
+  background: rgba(251, 245, 233, 0.22);
+  border-radius: 2px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.tide-gauge-fill {
+  width: 100%;
+  height: 0%;
+  background: linear-gradient(to bottom, var(--saffron-ember), var(--noctiluca-cyan));
+  box-shadow: 0 0 10px var(--noctiluca-cyan);
+  border-radius: 2px;
+  transition: height 0.12s linear;
 }
 
 .rail-node {
   appearance: none;
   background: transparent;
   border: 0;
-  padding: 0;
-  width: 2.25rem;
-  height: 2.25rem;
-  display: flex;
+  padding: 0 18px 0 8px;
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
+  gap: 0.55rem;
   cursor: pointer;
-  color: rgba(244, 237, 225, 0.44);
+  color: rgba(251, 245, 233, 0.62);
   font-family: var(--font-display);
-  font-size: 0.88rem;
+  font-size: 0.95rem;
   letter-spacing: 0.08em;
   position: relative;
-  transition: color 0.25s ease, transform 0.25s ease;
+  transition: color 0.22s ease, transform 0.22s ease;
 }
 
 .rail-node::after {
   content: "";
   position: absolute;
-  right: 0;
+  right: 2px;
   top: 50%;
-  width: 0.35rem;
-  height: 1px;
-  background: currentColor;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  background: var(--bg-estuary);
   transform: translateY(-50%);
-  transition: width 0.25s ease, background-color 0.25s ease;
+  transition: background-color 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.rail-tooltip {
+  position: absolute;
+  right: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%) translateX(6px);
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  background: var(--surface-dossier);
+  border: 1px solid var(--hairline);
+  color: var(--ink-ivory);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  white-space: nowrap;
+}
+
+.rail-node:hover .rail-tooltip,
+.rail-node:focus-visible .rail-tooltip {
+  opacity: 1;
+  transform: translateY(-50%) translateX(0);
 }
 
 .rail-node:hover,
@@ -260,17 +577,24 @@ body {
   outline: none;
 }
 
+.rail-node:focus-visible {
+  outline: 2px solid var(--noctiluca-cyan);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
 .rail-node[aria-current="step"] {
   color: var(--ink-ivory);
-  transform: translateX(-2px);
+  font-weight: 500;
 }
 
 .rail-node[aria-current="step"]::after {
-  width: 0.72rem;
   background: var(--saffron-ember);
+  border-color: var(--saffron-ember);
+  box-shadow: 0 0 12px var(--saffron-ember);
 }
 
-/* Bottom Row: Spread left, Tactile Controls right */
+/* Bottom Row: Monograph Spread Left, Interactive Controls Right */
 .bottom-bar {
   display: flex;
   align-items: flex-end;
@@ -280,105 +604,491 @@ body {
   min-width: 0;
 }
 
+/* Asymmetric Lower-Left Naturalist Spread — Crisp Translucent Editorial Frame (>=12:1 contrast, zero clipped box edge) */
+.chapter-spread {
+  position: relative;
+  max-width: min(32.5rem, calc(100vw - 26rem));
+  min-width: 0;
+  margin-top: auto;
+  padding: 1.05rem 1.35rem 1rem 1.3rem;
+  border-radius: 14px;
+  background: linear-gradient(155deg, rgba(6, 19, 28, 0.82), rgba(9, 28, 38, 0.66));
+  border: 1px solid rgba(251, 245, 233, 0.16);
+  border-left: 2px solid var(--saffron-ember);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 12px 38px rgba(4, 12, 18, 0.45);
+  transition: opacity 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.chapter-spread.receded {
+  max-width: min(29rem, calc(100vw - 26rem));
+}
+
+.chapter-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin-bottom: 0.3rem;
+}
+
+.chapter-numeral {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  color: var(--saffron-ember);
+}
+
+.inline-dossier-link {
+  pointer-events: auto;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0.25rem 0;
+  color: var(--noctiluca-cyan);
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: color 0.2s ease, transform 0.2s ease;
+}
+
+.inline-dossier-link:hover,
+.inline-dossier-link:focus-visible {
+  color: var(--ink-ivory);
+  transform: translateX(2px);
+  outline: 2px solid var(--noctiluca-cyan);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+
+.chapter-title {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(2.25rem, 4.6vw, 4.25rem);
+  line-height: 0.96;
+  letter-spacing: -0.018em;
+  color: var(--ink-ivory);
+  margin: 0 0 0.45rem 0;
+  overflow-wrap: break-word;
+  text-shadow: 0 4px 24px rgba(6, 19, 28, 0.85);
+}
+
+.chapter-spread.receded .chapter-title {
+  font-size: clamp(1.85rem, 3.2vw, 2.8rem);
+}
+
+.chapter-subtitle {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: clamp(1rem, 1.3vw, 1.18rem);
+  color: var(--noctiluca-cyan);
+  margin: 0 0 0.45rem 0;
+}
+
+.chapter-verse {
+  font-family: var(--font-body);
+  font-size: clamp(1rem, 1.1vw, 1.0625rem);
+  line-height: 1.5;
+  font-weight: 500;
+  color: var(--ink-ivory);
+  margin: 0 0 0.45rem 0;
+  max-width: 48ch;
+}
+
+.chapter-field-note {
+  font-family: var(--font-body);
+  font-size: 0.9375rem;
+  line-height: 1.56;
+  color: var(--ink-parchment);
+  margin: 0 0 0.85rem 0;
+  max-width: 54ch;
+}
+
+/* Verified Naturalist Biological Spec Strip */
+.chapter-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--hairline);
+  max-width: 28rem;
+}
+
+.fact-item {
+  min-width: 0;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 0.12rem;
+}
+
+.fact-item dt {
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.fact-item dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 500;
+  color: var(--ink-ivory);
+}
+
+/* Interactive Control Dock (Bottom-Right) */
 .tactile-controls {
   pointer-events: auto;
   display: flex;
   align-items: center;
-  gap: 1.15rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
   min-width: 0;
   flex-shrink: 0;
-  padding-bottom: 0.25rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(6, 19, 28, 0.72);
+  border: 1px solid var(--hairline);
+  backdrop-filter: blur(14px);
 }
 
-.secondary-toggles {
-  display: flex;
-  align-items: center;
-  gap: 1.15rem;
-  min-width: 0;
-}
-
+.secondary-toggles,
 .primary-toggles {
   display: flex;
   align-items: center;
-  gap: 1.15rem;
+  gap: 0.35rem;
   min-width: 0;
 }
 
 .tactile-btn {
   appearance: none;
   background: transparent;
-  border: 0;
-  border-bottom: 1px solid transparent;
-  padding: 0.38rem 0.1rem;
-  color: var(--ink-muted);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  min-height: 44px;
+  padding: 0 0.85rem;
+  color: var(--ink-parchment);
   font-family: var(--font-body);
-  font-size: 0.8rem;
-  letter-spacing: 0.11em;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.42rem;
   min-width: 0;
-  transition: color 0.22s ease, border-color 0.22s ease;
+  transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .tactile-btn:hover,
 .tactile-btn:focus-visible {
   color: var(--ink-ivory);
-  outline: none;
+  background: rgba(251, 245, 233, 0.08);
+  outline: 2px solid var(--noctiluca-cyan);
+  outline-offset: 2px;
 }
 
 .tactile-btn[aria-pressed="true"] {
   color: var(--ink-ivory);
-  border-bottom-color: var(--noctiluca-cyan);
+  background: var(--noctiluca-soft);
+  border-color: rgba(56, 245, 230, 0.65);
 }
 
-.mobile-tuning-toggle {
-  display: none;
-  pointer-events: auto;
+/* Flagship Roar CTA Button */
+.roar-cta {
+  position: relative;
+  color: var(--ink-ivory);
+  background: linear-gradient(135deg, rgba(255, 138, 43, 0.32), rgba(214, 78, 18, 0.26));
+  border-color: rgba(255, 138, 43, 0.78);
+  box-shadow: 0 0 18px rgba(255, 138, 43, 0.24);
+  padding: 0 1.05rem;
 }
 
-/* Organic 4-bar acoustic waveform icon */
+.roar-cta:hover,
+.roar-cta:focus-visible {
+  background: linear-gradient(135deg, rgba(255, 138, 43, 0.52), rgba(214, 78, 18, 0.44));
+  border-color: var(--saffron-ember);
+  box-shadow: 0 0 26px rgba(255, 138, 43, 0.48);
+}
+
+.roar-cta.roaring {
+  background: rgba(255, 138, 43, 0.65);
+  border-color: var(--ink-ivory);
+  box-shadow: 0 0 32px rgba(255, 138, 43, 0.8);
+}
+
+.roar-pulse-ring {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--saffron-ember);
+  box-shadow: 0 0 10px var(--saffron-ember);
+}
+
+/* Sound Button + Real-Time Acoustic Spectrum Icon */
+.sound-cta.needs-unlock {
+  border-color: rgba(56, 245, 230, 0.48);
+  color: var(--ink-ivory);
+}
+
 .wave-icon {
-  width: 14px;
-  height: 12px;
+  width: 16px;
+  height: 14px;
   display: inline-block;
   flex-shrink: 0;
 }
 
 .wave-icon line {
   stroke: currentColor;
-  stroke-width: 1.5;
+  stroke-width: 1.7;
   stroke-linecap: round;
-  transform-origin: center;
-  transition: transform 0.25s ease;
 }
 
-.tactile-btn[aria-pressed="true"] .wave-icon line:nth-child(2) {
-  animation: wavePulse 1.1s ease-in-out infinite;
+.sound-cta[aria-pressed="true"] .wave-icon line {
+  stroke: var(--noctiluca-cyan);
 }
 
-.tactile-btn[aria-pressed="true"] .wave-icon line:nth-child(3) {
-  animation: wavePulse 1.1s ease-in-out 0.28s infinite;
+/* Collapsible Naturalist Field Dossier Slide-Over Monograph */
+.dossier-drawer {
+  pointer-events: auto;
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(29rem, 100vw);
+  z-index: 12;
+  background: var(--surface-dossier);
+  backdrop-filter: blur(20px);
+  border-left: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  transform: translateX(102%);
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: -16px 0 48px rgba(4, 12, 18, 0.72);
 }
 
-@keyframes wavePulse {
-  0%,
-  100% {
-    transform: scaleY(0.55);
-  }
-  50% {
-    transform: scaleY(1.15);
-  }
+.dossier-drawer.open {
+  transform: translateX(0);
 }
 
-/* Quiet initial loading veil dissolving once GLB & frame 1 render */
+.dossier-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.5rem 1.5rem 1rem 1.5rem;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.dossier-kicker {
+  margin: 0 0 0.25rem 0;
+  font-size: 0.75rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--noctiluca-cyan);
+}
+
+.dossier-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.85rem;
+  font-weight: 400;
+  line-height: 1.08;
+  color: var(--ink-ivory);
+}
+
+.dossier-close {
+  appearance: none;
+  background: rgba(251, 245, 233, 0.08);
+  border: 1px solid var(--hairline);
+  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+  color: var(--ink-ivory);
+  font-size: 1rem;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.dossier-close:hover,
+.dossier-close:focus-visible {
+  background: var(--surface-elevated);
+  border-color: var(--noctiluca-cyan);
+  outline: 2px solid var(--noctiluca-cyan);
+  outline-offset: 2px;
+}
+
+.dossier-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-bottom: 1px solid var(--hairline);
+  padding: 0 0.75rem;
+  gap: 0.25rem;
+}
+
+.dossier-tab {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  min-height: 44px;
+  padding: 0.5rem 0.25rem;
+  color: var(--ink-muted);
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: color 0.2s ease, border-color 0.2s ease;
+}
+
+.dossier-tab:hover,
+.dossier-tab:focus-visible {
+  color: var(--ink-ivory);
+  outline: none;
+}
+
+.dossier-tab:focus-visible {
+  outline: 2px solid var(--noctiluca-cyan);
+  outline-offset: -2px;
+}
+
+.dossier-tab[aria-selected="true"] {
+  color: var(--ink-ivory);
+  border-bottom-color: var(--saffron-ember);
+}
+
+.dossier-body {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1.25rem 1.5rem 2rem 1.5rem;
+}
+
+.dossier-summary {
+  margin: 0 0 1.25rem 0;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--ink-parchment);
+}
+
+.dossier-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  margin-bottom: 1.5rem;
+  padding: 1rem;
+  border-radius: 12px;
+  background: rgba(6, 19, 28, 0.55);
+  border: 1px solid var(--hairline);
+}
+
+.metric-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+
+.metric-label {
+  font-size: 0.8125rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.metric-value {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 500;
+  color: var(--saffron-ember);
+}
+
+.metric-track {
+  height: 4px;
+  border-radius: 4px;
+  background: rgba(251, 245, 233, 0.14);
+  overflow: hidden;
+  margin-bottom: 0.3rem;
+}
+
+.metric-fill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--saffron-ember), var(--noctiluca-cyan));
+}
+
+.metric-note {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--ink-muted);
+}
+
+.dossier-entries {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.dossier-entry {
+  padding-left: 0.9rem;
+  border-left: 2px solid rgba(56, 245, 230, 0.38);
+}
+
+.dossier-entry h3 {
+  margin: 0 0 0.35rem 0;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 500;
+  color: var(--ink-ivory);
+}
+
+.dossier-entry p {
+  margin: 0 0 0.5rem 0;
+  font-size: 0.9375rem;
+  line-height: 1.58;
+  color: var(--ink-parchment);
+}
+
+.entry-focus-btn {
+  appearance: none;
+  background: rgba(56, 245, 230, 0.12);
+  border: 1px solid rgba(56, 245, 230, 0.42);
+  border-radius: 999px;
+  min-height: 36px;
+  padding: 0.25rem 0.85rem;
+  color: var(--noctiluca-cyan);
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.entry-focus-btn:hover,
+.entry-focus-btn:focus-visible {
+  background: rgba(56, 245, 230, 0.26);
+  color: var(--ink-ivory);
+  outline: 2px solid var(--noctiluca-cyan);
+  outline-offset: 2px;
+}
+
+/* Loading Veil */
 #loading-veil {
   position: fixed;
   inset: 0;
-  z-index: 10;
-  background: var(--bg-obsidian);
+  z-index: 20;
+  background: radial-gradient(circle at 50% 42%, #0d2b38 0%, var(--bg-estuary) 72%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -390,27 +1100,98 @@ body {
   opacity: 0;
 }
 
+.loading-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .loading-title {
   font-family: var(--font-display);
-  font-size: 1.15rem;
-  letter-spacing: 0.28em;
-  color: var(--ink-muted);
+  font-size: 2rem;
+  letter-spacing: 0.32em;
+  color: var(--ink-ivory);
   text-transform: uppercase;
+}
+
+.loading-sub {
+  font-size: 0.8125rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--noctiluca-cyan);
+}
+
+/* Tablet Breakpoint */
+@media (max-width: 1120px) {
+  .chapter-spread,
+  .chapter-spread.receded {
+    max-width: min(26rem, calc(100vw - 18rem));
+  }
+  .scroll-beacon {
+    top: 4.5rem;
+  }
 }
 
 /* Mobile Portrait (< 768px, e.g. 390x844):
    - Zero horizontal overflow
-   - At most 2 compact items in top header row & at most 2 compact controls in bottom footer row
-   - Secondary toggles open cleanly via top-right "Gaze / Pace" drawer when requested */
+   - <= 2 compact header controls (Field Dossier + Controls)
+   - <= 2 compact bottom actions (Roar + Sound)
+   - Secondary controls cleanly anchored to top-right viewport (no parent backdrop-filter trap!)
+   - Dossier opens as clean bottom sheet */
 @media (max-width: 767px) {
   #diegetic-ui {
-    padding: 0.9rem 0.95rem 1rem 0.95rem;
+    padding: 0.75rem 0.85rem 0.85rem 0.85rem;
   }
 
   .binomial-mark {
-    font-size: 0.76rem;
-    letter-spacing: 0.11em;
+    font-size: 0.8125rem;
+    letter-spacing: 0.14em;
+    padding: 0.42rem 0.82rem;
     white-space: nowrap;
+  }
+
+  .binomial-sub {
+    display: none;
+  }
+
+  .chapter-spread.inspecting .chapter-field-note {
+    display: block;
+    max-height: 15svh;
+    overflow-y: auto;
+  }
+
+  .pin-tag {
+    display: none;
+  }
+
+  .pin-short {
+    display: inline;
+    text-transform: capitalize;
+  }
+
+  .anatomy-pin {
+    font-size: 0.72rem;
+    padding: 0.3rem 0.55rem;
+    gap: 0.32rem;
+    max-width: 128px;
+    line-height: 1.25;
+    text-align: left;
+  }
+
+  .mode-chip {
+    position: fixed;
+    top: 4.15rem;
+    left: 0.85rem;
+    z-index: 6;
+    font-size: 0.75rem;
+    padding: 0.28rem 0.55rem;
+    max-width: calc(100vw - 11.5rem);
+  }
+
+  .tactile-pill {
+    padding: 0 0.72rem;
+    font-size: 0.75rem;
   }
 
   .mobile-tuning-toggle {
@@ -418,65 +1199,165 @@ body {
   }
 
   .chapter-rail {
+    top: 42%;
     right: 0.45rem;
-    gap: 0.15rem;
+    gap: 0.05rem;
+    padding: 0.3rem 0.25rem;
+  }
+
+  .tide-gauge-track {
+    right: 9px;
+  }
+
+  .rail-tooltip {
+    display: none;
   }
 
   .rail-node {
-    width: 1.85rem;
-    height: 1.95rem;
+    min-width: 34px;
+    min-height: 36px;
+    padding: 0 14px 0 4px;
     font-size: 0.78rem;
+  }
+
+  .scroll-beacon {
+    left: 50%;
+    right: auto;
+    bottom: auto;
+    top: 4.25rem;
+    transform: translateX(-50%);
+    padding: 0.38rem 0.85rem;
+  }
+
+  .scroll-beacon.hidden {
+    transform: translateX(-50%) translateY(-8px);
+  }
+
+  .scroll-beacon-sub {
+    display: none;
+  }
+
+  .scroll-beacon-thread {
+    height: 10px;
   }
 
   .bottom-bar {
     flex-direction: column;
     align-items: stretch;
-    gap: 0.65rem;
+    gap: 0.55rem;
   }
 
-  .chapter-spread {
-    max-width: calc(100vw - 3.2rem);
+  .chapter-spread,
+  .chapter-spread.receded {
+    max-width: calc(100vw - 3.3rem);
+    padding: 0.8rem 0.95rem 0.75rem 0.95rem;
     margin-bottom: 0;
   }
 
-  .chapter-title {
-    font-size: clamp(1.85rem, 8.2vw, 2.45rem);
+  .chapter-title,
+  .chapter-spread.receded .chapter-title {
+    font-size: clamp(1.8rem, 7.2vw, 2.35rem);
   }
 
   .chapter-verse {
-    font-size: 0.92rem;
-    line-height: 1.46;
+    font-size: 0.9375rem;
+    line-height: 1.4;
+    margin-bottom: 0.25rem;
   }
 
+  .chapter-field-note {
+    font-size: 0.875rem;
+    line-height: 1.42;
+    margin-bottom: 0.5rem;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .chapter-facts {
+    gap: 0.5rem;
+    padding-top: 0.45rem;
+  }
+
+  .fact-item dd {
+    font-size: 1.05rem;
+  }
+
+  /* Critical: disable backdrop-filter on parent .tactile-controls on mobile so fixed #secondary-toggles
+     anchors cleanly to the viewport top-right instead of below the bottom dock! */
   .tactile-controls {
     width: 100%;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    backdrop-filter: none;
     justify-content: space-between;
-    gap: 0.75rem;
-    padding-right: 1.4rem;
   }
 
   .primary-toggles {
     width: 100%;
+    padding: 0.25rem;
+    border-radius: 999px;
+    background: rgba(6, 19, 28, 0.78);
+    border: 1px solid var(--hairline);
+    backdrop-filter: blur(14px);
     justify-content: space-between;
-    gap: 0.75rem;
+    gap: 0.5rem;
+  }
+
+  .primary-toggles .tactile-btn {
+    flex: 1;
   }
 
   .secondary-toggles {
     display: none;
     position: fixed;
-    top: 2.9rem;
-    right: 0.95rem;
+    top: 4.15rem;
+    right: 0.85rem;
     flex-direction: column;
-    align-items: flex-end;
-    gap: 0.45rem;
-    padding: 0.65rem 0.85rem;
-    background: rgba(3, 5, 9, 0.92);
-    border-left: 1px solid var(--hairline);
-    z-index: 6;
+    align-items: stretch;
+    gap: 0.35rem;
+    padding: 0.6rem;
+    background: var(--surface-dossier);
+    border: 1px solid var(--hairline-strong);
+    border-radius: 14px;
+    backdrop-filter: blur(16px);
+    z-index: 9;
   }
 
   .secondary-toggles.open {
     display: flex;
+  }
+
+  .dossier-drawer {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 74svh;
+    border-left: 0;
+    border-top: 1px solid var(--hairline-strong);
+    border-radius: 18px 18px 0 0;
+    transform: translateY(104%);
+  }
+
+  .dossier-drawer.open {
+    transform: translateY(0);
+  }
+}
+
+@media (forced-colors: active) {
+  .tactile-btn,
+  .tactile-pill,
+  .rail-node,
+  .scroll-beacon,
+  .anatomy-pin,
+  .dossier-drawer {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
   }
 }
 
@@ -484,11 +1365,16 @@ body {
   .chapter-spread,
   .rail-node,
   .tactile-btn,
+  .tactile-pill,
+  .scroll-beacon,
+  .dossier-drawer,
+  .anatomy-pins-layer,
   #loading-veil {
     transition: none !important;
   }
 
-  .tactile-btn[aria-pressed="true"] .wave-icon line {
+  .scroll-beacon-drop,
+  .scroll-chevron {
     animation: none !important;
   }
 }

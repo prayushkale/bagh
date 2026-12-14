@@ -78,6 +78,99 @@ export function ensureFxAttribute(geo: THREE.BufferGeometry): THREE.BufferAttrib
   return geo.getAttribute('aFx') as THREE.BufferAttribute;
 }
 
+export interface AlbedoPixels {
+  data: Uint8ClampedArray;
+  width: number;
+  height: number;
+}
+
+/**
+ * Locates the painted amber iris in the baked albedo near a nominal eye position by sampling every
+ * forward-facing face triangle around it. Returns the iris centroid in bind space, or null if not found.
+ * glTF textures are not flipped, so uv (0,0) is the image's top-left pixel.
+ */
+function locatePaintedIris(
+  geo: THREE.BufferGeometry,
+  albedo: AlbedoPixels,
+  nominal: THREE.Vector3,
+  minZ: number
+): THREE.Vector3 | null {
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  if (!pos || !uv) return null;
+  const index = geo.index;
+  const triCount = index ? index.count / 3 : pos.count / 3;
+  const vi = (t: number, k: number) => (index ? index.getX(3 * t + k) : 3 * t + k);
+  const { data, width, height } = albedo;
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const e1 = new THREE.Vector3();
+  const e2 = new THREE.Vector3();
+  const hits: number[] = [];
+  const steps = 8;
+
+  for (let t = 0; t < triCount; t++) {
+    const i0 = vi(t, 0);
+    const i1 = vi(t, 1);
+    const i2 = vi(t, 2);
+    a.fromBufferAttribute(pos, i0);
+    b.fromBufferAttribute(pos, i1);
+    c.fromBufferAttribute(pos, i2);
+    const mx = (a.x + b.x + c.x) / 3;
+    const my = (a.y + b.y + c.y) / 3;
+    const mz = (a.z + b.z + c.z) / 3;
+    if (Math.abs(mx - nominal.x) > 0.04 || Math.abs(my - nominal.y) > 0.03 || mz < minZ) continue;
+    e1.subVectors(b, a);
+    e2.subVectors(c, a);
+    const n = e1.cross(e2);
+    if (n.z <= 0.2 * n.length()) continue;
+
+    for (let si = 0; si <= steps; si++) {
+      for (let sj = 0; sj <= steps - si; sj++) {
+        const w1 = si / steps;
+        const w2 = sj / steps;
+        const w0 = 1 - w1 - w2;
+        const u = w0 * uv.getX(i0) + w1 * uv.getX(i1) + w2 * uv.getX(i2);
+        const v = w0 * uv.getY(i0) + w1 * uv.getY(i1) + w2 * uv.getY(i2);
+        const px = clamp(Math.floor(u * width), 0, width - 1);
+        const py = clamp(Math.floor(v * height), 0, height - 1);
+        const o = 4 * (py * width + px);
+        const r = data[o] / 255;
+        const g = data[o + 1] / 255;
+        const bl = data[o + 2] / 255;
+        // Painted iris amber: bright, almost no blue, yellower than the coat's saffron fur
+        if (r > 0.45 && bl < 0.16 * r && g > 0.58 * r && g < 0.85 * r) {
+          hits.push(
+            w0 * a.x + w1 * b.x + w2 * c.x,
+            w0 * a.y + w1 * b.y + w2 * c.y,
+            w0 * a.z + w1 * b.z + w2 * c.z
+          );
+        }
+      }
+    }
+  }
+  if (hits.length < 3 * 40) return null;
+
+  // Two-pass centroid: the second pass rejects stray amber specks away from the iris
+  const centroid = (radius: number, around: THREE.Vector3 | null): THREE.Vector3 | null => {
+    let sx = 0;
+    let sy = 0;
+    let sz = 0;
+    let count = 0;
+    for (let k = 0; k < hits.length; k += 3) {
+      if (around && Math.hypot(hits[k] - around.x, hits[k + 1] - around.y) > radius) continue;
+      sx += hits[k];
+      sy += hits[k + 1];
+      sz += hits[k + 2];
+      count++;
+    }
+    return count >= 40 ? new THREE.Vector3(sx / count, sy / count, sz / count) : null;
+  };
+  const first = centroid(Infinity, null);
+  return first ? centroid(0.024, first) ?? first : null;
+}
+
 /**
  * Traces evenly-spaced flow-line fur strands across a skinned triangle mesh,
  * interpolating 4-bone normalized skin weights, UVs, normals, and strand arc-length attributes.
@@ -210,6 +303,12 @@ export function traceSurfaceStrands(
     const i0 = indexArray[i];
     const i1 = indexArray[i + 1];
     const i2 = indexArray[i + 2];
+    // Skip dedicated oral-cavity, gum, tongue, and sculpted ivory teeth triangles (glTF v > 0.972)
+    // so glowing fur strands never sprout on the fangs or inside the roaring mouth!
+    if (uvAttr) {
+      const avgV = (uvAttr.getY(i0) + uvAttr.getY(i1) + uvAttr.getY(i2)) / 3;
+      if (avgV > 0.972) continue;
+    }
     vA.fromBufferAttribute(posAttr, i0);
     vB.fromBufferAttribute(posAttr, i1);
     vC.fromBufferAttribute(posAttr, i2);
@@ -320,11 +419,11 @@ export function traceSurfaceStrands(
       gy = -upBind.y * (1 - 0.55 * caudalBlend) - forwardBind.y * (0.35 + 0.65 * caudalBlend);
       gz = -upBind.z * (1 - 0.55 * caudalBlend) - forwardBind.z * (0.35 + 0.65 * caudalBlend);
 
-      // Cheek ruff lateral flare around (±0.15, 0.88, +0.90)
+      // Cheek ruff lateral flare around enlarged male tiger ruff coordinates
       const ruffMask =
-        smoothstep(0.11, 0.16, Math.abs(px)) *
-        Math.exp(-(((pz - 0.90) / 0.08) ** 2)) *
-        Math.exp(-(((py - 0.88) / 0.08) ** 2));
+        smoothstep(0.13, 0.20, Math.abs(px)) *
+        Math.exp(-(((pz - 0.94) / 0.10) ** 2)) *
+        Math.exp(-(((py - 0.84) / 0.10) ** 2));
       if (ruffMask > 0.01) {
         const sgn = px >= 0 ? 1 : -1;
         gx += sgn * 0.75 * ruffMask;
@@ -605,16 +704,16 @@ function buildFeaturePointsGeometry(
 }
 
 /**
- * Generates tapetum lucidum eyeshine caps (radial amber iris fibers + vertical feline slit pupil + catchlight),
+ * Locates the painted eye sockets and generates
  * downward-curving mystacial & brow whiskers, and retractile claw-sheath paw accents raycast directly onto mesh.geometry.
  */
 export function buildTigerFeatures(
   meshGeometry: THREE.BufferGeometry,
   headBoneIdx: number,
   pawBoneIndices: readonly [number, number, number, number],
-  pawBindPositions: readonly THREE.Vector3[]
+  pawBindPositions: readonly THREE.Vector3[],
+  albedo?: AlbedoPixels
 ): {
-  eyes: THREE.BufferGeometry;
   whiskers: THREE.BufferGeometry;
   pawAccents: THREE.BufferGeometry;
   eyeCenters: [THREE.Vector3, THREE.Vector3];
@@ -657,87 +756,29 @@ export function buildTigerFeatures(
     }
   }
   const facialMidX = ridgeCount >= 3 ? ridgeXSum / ridgeCount : noseTip.x;
-  const eyeCenterY = clamp(noseTip.y + 0.089, 0.955, 0.975);
+  // Dynamically anchor eye height & inter-pupillary spacing to measured skull landmarks
+  const eyeCenterY = clamp(noseTip.y + 0.102, noseTip.y + 0.090, noseTip.y + 0.114);
+  const headScale = clamp((noseTip.z - 0.65) / 0.34, 1.0, 1.24);
 
-  // 1. Tapetum Lucidum Feline Eyes snapped directly onto the left & right orbital eyeball surfaces
-  const ePos: number[] = [];
-  const eNrm: number[] = [];
-  const eGlow: number[] = [];
-  const eSkinI: number[] = [];
-  const eSkinW: number[] = [];
-  const eLine: number[] = [];
-  const eCatchlightIndices: number[] = [];
   const eyeCenters: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()];
 
   ([-1, 1] as const).forEach((side, sIdx) => {
-    const cx = facialMidX + side * 0.056;
-    const cy = eyeCenterY;
-    const cz = surfaceZAt(cx, cy, 0.910) + 0.002;
-    eyeCenters[sIdx].set(cx, cy, cz);
-    const rx = 0.017;
-    const ry = 0.013;
-
-    let bestCatchIdx = -1;
-    let bestCatchDist = Infinity;
-
-    const rings = 11;
-    for (let ri = 1; ri <= rings; ri++) {
-      const rNorm = ri / rings;
-      const spokes = Math.max(12, Math.round(34 * rNorm));
-      for (let si = 0; si < spokes; si++) {
-        const ang = (si / spokes) * Math.PI * 2;
-        const u = Math.cos(ang) * rNorm;
-        const v = Math.sin(ang) * rNorm;
-
-        const lidSlope = v - 0.16 * u * side;
-        const lidHalf = 0.88 * Math.pow(Math.max(0, 1 - (u / 0.98) ** 2), 0.72);
-        if (Math.abs(lidSlope) > lidHalf) continue;
-
-        const slitDist = Math.hypot(u / 0.22, v / 0.62);
-        if (slitDist < 1.0) continue;
-
-        const domeZ = Math.sqrt(Math.max(0.05, 1 - 0.65 * rNorm * rNorm)) * 0.008;
-        const px = cx + u * rx;
-        const py = cy + v * ry;
-        const pz = surfaceZAt(px, py, cz) + 0.002 + domeZ * 0.35;
-
-        const nx = u * 0.45 + side * 0.18;
-        const ny = v * 0.45;
-        const nz = 0.88;
-        const nl = Math.hypot(nx, ny, nz);
-
-        let glow = 2.8 + 1.4 * Math.max(0, Math.sin(ang * 22 + rNorm * 8)) * rNorm;
-        glow += 5.5 * Math.exp(-(((rNorm - 0.62) / 0.09) ** 2));
-        glow += 4.2 * Math.exp(-(((slitDist - 1.0) / 0.14) ** 2));
-        if (Math.abs(lidSlope) > lidHalf * 0.82) glow = 5.2;
-
-        const ptIdx = ePos.length / 3;
-        const catchDist = Math.hypot(u + 0.18 * side, v - 0.28);
-        if (catchDist < bestCatchDist) {
-          bestCatchDist = catchDist;
-          bestCatchIdx = ptIdx;
-        }
-
-        ePos.push(px, py, pz);
-        eNrm.push(nx / nl, ny / nl, nz / nl);
-        eGlow.push(glow);
-        eSkinI.push(headBoneIdx, 0, 0, 0);
-        eSkinW.push(1, 0, 0, 0);
-        eLine.push(rNorm * 0.02, 0.02, 0.5);
-      }
+    // True adult Bengal half-IPD (~7.9-8.3 cm) matching measured mesh eyeballs symmetrically
+    let cx = facialMidX + side * (0.074 * headScale);
+    let cy = eyeCenterY;
+    // Snap onto the iris actually painted in the baked texture so overlay and painted eye never double up
+    const painted = albedo
+      ? locatePaintedIris(meshGeometry, albedo, new THREE.Vector3(cx, cy, 0), noseTip.z - 0.25)
+      : null;
+    if (painted) {
+      cx = painted.x;
+      cy = painted.y;
     }
-    if (bestCatchIdx >= 0) eCatchlightIndices.push(bestCatchIdx);
+    const cz = surfaceZAt(cx, cy, noseTip.z - 0.102) + 0.0020;
+    eyeCenters[sIdx].set(cx, cy, cz);
   });
 
-  const eyes = buildFeaturePointsGeometry(ePos, eNrm, eGlow, eSkinI, eSkinW, eLine, 31415);
-  const eyeFx = ensureFxAttribute(eyes);
-  for (const idx of eCatchlightIndices) {
-    eyeFx.setZ(idx, 1.0);
-    (eyes.getAttribute('aGlow') as THREE.BufferAttribute).setX(idx, 9.5);
-    (eyes.getAttribute('aSize') as THREE.BufferAttribute).setX(idx, 1.25);
-  }
-
-  // 2. Mystacial & Superciliary Whiskers raycast-rooted directly onto the whisker pads & brow
+  // 2. Mystacial & Superciliary Whiskers raycast-rooted directly onto the enlarged whisker pads & brow
   const wPos: number[] = [];
   const wNrm: number[] = [];
   const wGlow: number[] = [];
@@ -750,26 +791,26 @@ export function buildTigerFeatures(
     for (let wi = 0; wi < 6; wi++) {
       const row = Math.floor(wi / 2);
       const col = wi % 2;
-      const ox = noseTip.x + side * (0.042 + 0.008 * col);
-      const oy = noseTip.y - 0.010 - 0.012 * row;
-      const oz = surfaceZAt(ox, oy, 0.96) + 0.002;
-      const len = 0.135 + 0.045 * rand();
+      const ox = noseTip.x + side * (0.046 + 0.010 * col) * headScale;
+      const oy = noseTip.y - (0.012 + 0.014 * row) * headScale;
+      const oz = surfaceZAt(ox, oy, noseTip.z - 0.035) + 0.0025;
+      const len = (0.145 + 0.050 * rand()) * headScale;
       const seed = rand();
 
       const dir = new THREE.Vector3(
         side * (0.88 + 0.15 * rand()),
-        0.05 - 0.11 * row,
+        0.04 - 0.11 * row,
         0.22 - 0.10 * col
       ).normalize();
 
       const steps = 24;
       for (let s = 0; s <= steps; s++) {
         const t = (s / steps) * len;
-        const droop = 1.15 * t * t;
-        const sweepBack = 0.45 * t * t;
+        const droop = 1.05 * t * t;
+        const sweepBack = 0.42 * t * t;
         wPos.push(ox + dir.x * t, oy + dir.y * t - droop, oz + dir.z * t - sweepBack);
         wNrm.push(side * 0.6, 0.5, 0.6);
-        wGlow.push(4.2 * (1 - 0.68 * (t / len)));
+        wGlow.push(4.6 * (1 - 0.66 * (t / len)));
         wSkinI.push(headBoneIdx, 0, 0, 0);
         wSkinW.push(1, 0, 0, 0);
         wLine.push(t, len, seed);
@@ -777,18 +818,18 @@ export function buildTigerFeatures(
     }
 
     for (let bi = 0; bi < 2; bi++) {
-      const ox = facialMidX + side * (0.054 + 0.007 * bi);
-      const oy = eyeCenterY + 0.026;
-      const oz = surfaceZAt(ox, oy, 0.92) + 0.002;
-      const len = 0.09 + 0.024 * rand();
+      const ox = facialMidX + side * (0.058 + 0.009 * bi) * headScale;
+      const oy = eyeCenterY + 0.030 * headScale;
+      const oz = surfaceZAt(ox, oy, noseTip.z - 0.085) + 0.0025;
+      const len = (0.095 + 0.026 * rand()) * headScale;
       const seed = rand();
-      const dir = new THREE.Vector3(side * 0.65, 0.68 - 0.12 * bi, 0.22).normalize();
+      const dir = new THREE.Vector3(side * 0.65, 0.65 - 0.12 * bi, 0.24).normalize();
       const steps = 16;
       for (let s = 0; s <= steps; s++) {
         const t = (s / steps) * len;
-        wPos.push(ox + dir.x * t, oy + dir.y * t - 0.9 * t * t, oz + dir.z * t - 0.4 * t * t);
+        wPos.push(ox + dir.x * t, oy + dir.y * t - 0.85 * t * t, oz + dir.z * t - 0.4 * t * t);
         wNrm.push(side * 0.5, 0.8, 0.3);
-        wGlow.push(3.2 * (1 - 0.72 * (t / len)));
+        wGlow.push(3.6 * (1 - 0.70 * (t / len)));
         wSkinI.push(headBoneIdx, 0, 0, 0);
         wSkinW.push(1, 0, 0, 0);
         wLine.push(t, len, seed);
@@ -831,5 +872,5 @@ export function buildTigerFeatures(
   }
   const pawAccents = buildFeaturePointsGeometry(pPos, pNrm, pGlow, pSkinI, pSkinW, pLine, 4409);
 
-  return { eyes, whiskers, pawAccents, eyeCenters, noseTip };
+  return { whiskers, pawAccents, eyeCenters, noseTip };
 }

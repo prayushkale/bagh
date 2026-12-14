@@ -20,7 +20,12 @@ describe('5-chapter narrative director, input arbitration, and WebAudio safety',
     const ch5 = evaluateScrollState(0.94, false);
 
     expect(ch1.chapterIndex).toBe(0);
-    expect(ch1.worldReveal).toBeLessThan(0.5);
+    // Luminous Chapter I reveal (>= 0.72) so the tiger & moonlit Sundarbans read brightly on Frame 1
+    expect(ch1.worldReveal).toBeGreaterThanOrEqual(0.72);
+    for (const ch of CHAPTERS) {
+      expect(ch.fieldNote.length).toBeGreaterThan(60);
+      expect(ch.facts.length).toBe(3);
+    }
 
     expect(ch2.chapterIndex).toBe(1);
     // Lateral framing through mangrove prop-roots
@@ -52,6 +57,17 @@ describe('5-chapter narrative director, input arbitration, and WebAudio safety',
 
     // Scrolling upward out of Chapter V returns seamlessly to guided scroll choreography
     director.setScrollProgress(0.76);
+    expect(director.isOrbitEnabled()).toBe(false);
+
+    // Dragging automatically enters Auto Free Roam (360 orbit on, wheel stays free for scroll return!)
+    director.enterAutoFreeRoam();
+    expect(director.isAutoFreeRoam()).toBe(true);
+    expect(director.isOrbitEnabled()).toBe(true);
+    expect(director.isWheelZoomEnabled()).toBe(false);
+
+    // Any scroll movement immediately exits Auto Free Roam back to normal story choreography
+    director.onUserScrollIntent();
+    expect(director.isAutoFreeRoam()).toBe(false);
     expect(director.isOrbitEnabled()).toBe(false);
 
     // Manual Free Roam toggle from any chapter unlocks both 360 orbit and wheel zoom
@@ -116,9 +132,13 @@ describe('5-chapter narrative director, input arbitration, and WebAudio safety',
         strength: 1.0,
         isForepaw: true,
       }, 0.28);
+      sound.triggerRoar();
+      sound.triggerGrowl();
+      sound.onUiTick();
       sound.setTabHidden(true);
       sound.setTabHidden(false);
     }).not.toThrow();
     expect(sound.isEnabled()).toBe(false);
+    expect(sound.getSpectrumLevels()).toHaveLength(4);
   });
 });

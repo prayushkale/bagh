@@ -12,11 +12,19 @@ const BREATH_VERT_GLSL = /* glsl */ `
 
   void main() {
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
-    gl_Position = projectionMatrix * mv;
-    float depth = max(-mv.z, 0.02);
+    float rawDepth = -mv.z;
     float age = aVapor.x;
+    if (rawDepth < 0.25 || age >= 0.999) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      gl_PointSize = 0.0;
+      vCol = vec3(0.0);
+      vBlur = 0.0;
+      return;
+    }
+    gl_Position = projectionMatrix * mv;
+    float depth = max(rawDepth, 0.25);
 
-    float life = smoothstep(0.0, 0.12, age) * pow(max(1.0 - age, 0.0), 1.75);
+    float life = smoothstep(0.0, 0.12, age) * pow(max(1.0 - age, 1e-5), 1.75);
     float billow = 0.72 + 0.28 * sin(uTime * (2.5 + 3.0 * aVapor.y) + aVapor.y * 25.0);
     float bri = life * billow * aVapor.w * uBreathGain;
     bri *= mix(1.0, exp(-max(position.y, 0.0) / 0.35), uMirror);
@@ -31,7 +39,10 @@ const BREATH_VERT_GLSL = /* glsl */ `
     float s = max(sqrt(px * px + coc * coc), 1.0);
     gl_PointSize = min(s, 64.0);
     vBlur = clamp(coc / s, 0.35, 1.0);
-    vCol = col * bri * (px * px) / (s * s) * uFade;
+    // Cap per-sprite energy so stacked additive puffs never saturate into a white glare blob under bloom
+    // Large on-screen puffs (close-up camera) are optically thin mist, not dense glow: fade energy with sprite size
+    float thin = 14.0 / max(s, 14.0);
+    vCol = min(col * bri * thin * (px * px) / (s * s), vec3(0.3)) * uFade;
   }
 `;
 

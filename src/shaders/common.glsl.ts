@@ -81,8 +81,8 @@ export const COMMON_GLSL = /* glsl */ `
         float hardClay = wh2(c, 67u) < 0.28 ? 1.0 : 0.0;
         float top = rad * (0.4 + 0.28 * wh2(c, 71u));
         float hm = top * (hardClay > 0.5
-          ? pow(t, 0.55) * (1.0 + detail * 0.24 * (wnoise(p * 45.0) - 0.5))
-          : t * sqrt(t));
+          ? pow(max(t, 1e-5), 0.55) * (1.0 + detail * 0.24 * (wnoise(p * 45.0) - 0.5))
+          : t * sqrt(max(t, 0.0)));
         h += hm;
         if (hm > best) {
           best = hm;
@@ -106,7 +106,8 @@ export const WAKE_GLSL = /* glsl */ `
       if (i >= uStepN) break;
       vec4 s = uStep[i];
       float l = length(p.xz - s.xy), age = s.z, R = 0.65 * age;
-      w += 1.15 * s.w * exp(-pow((l - R) / (0.03 + 0.06 * age), 2.0)) * exp(-age * 0.95) * smoothstep(0.0, 0.05, age);
+      float dr = (l - R) / (0.03 + 0.06 * age);
+      w += 1.15 * s.w * exp(-(dr * dr)) * exp(-age * 0.95) * smoothstep(0.0, 0.05, age);
     }
     return w;
   }

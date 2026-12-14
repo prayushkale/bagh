@@ -104,7 +104,7 @@ test.describe('BAGH — Sundarbans Tideflat Nocturne E2E', () => {
             text
           )
         ) {
-          webglErrors.push(`[${msg.type()}] ${text}`);
+          webglErrors.push(`[${msg.type()}] ${msg.location().url} ${text}`);
         }
       });
 
@@ -170,11 +170,59 @@ test.describe('BAGH — Sundarbans Tideflat Nocturne E2E', () => {
           fullPage: false,
           animations: 'disabled',
         });
+        // Verify all 5 scroll chapters render richly & brightly with zero horizontal overflow
         const stats = await analyzePngLuminance(page, png);
 
-        expect(stats.brightPixelCount).toBeGreaterThan(150);
-        expect(stats.maxLuma).toBeGreaterThan(40);
+        expect(stats.brightPixelCount).toBeGreaterThan(600);
+        expect(stats.maxLuma).toBeGreaterThan(80);
       }
+
+      // Verify unmistakable Scroll Beacon shows on Chapter I and disappears once scrolled
+      await scrollToProgress(page, 0.0);
+      await expect(page.locator('#scroll-beacon')).not.toHaveClass(/hidden/);
+      await scrollToProgress(page, 0.30);
+      await expect(page.locator('#scroll-beacon')).toHaveClass(/hidden/);
+
+      // Verify Drag -> Automatic Free Roam, then Wheel Scroll -> Seamless Return to normal flow!
+      if (vp.label === 'desktop') {
+        const cx = Math.round(vp.width * 0.52);
+        const cy = Math.round(vp.height * 0.42);
+        await page.mouse.move(cx, cy);
+        await page.mouse.down();
+        await page.mouse.move(cx + 120, cy - 20, { steps: 8 });
+        await page.mouse.up();
+        await page.waitForTimeout(200);
+        const autoRoamAfterDrag = await page.evaluate(
+          () => (window as unknown as { __baghDebug: { autoFreeRoam: boolean } }).__baghDebug.autoFreeRoam
+        );
+        expect(autoRoamAfterDrag).toBe(true);
+
+        await page.mouse.wheel(0, 320);
+        await page.waitForTimeout(260);
+        const autoRoamAfterScroll = await page.evaluate(
+          () => (window as unknown as { __baghDebug: { autoFreeRoam: boolean } }).__baghDebug.autoFreeRoam
+        );
+        expect(autoRoamAfterScroll).toBe(false);
+      }
+
+      // Verify Roar trigger button increments roarCount cleanly
+      const beforeRoars = await page.evaluate(
+        () => (window as unknown as { __baghDebug: { roarCount: number } }).__baghDebug.roarCount
+      );
+      await page.locator('[data-action="roar"]').click();
+      await page.waitForTimeout(240);
+      const afterRoars = await page.evaluate(
+        () => (window as unknown as { __baghDebug: { roarCount: number } }).__baghDebug.roarCount
+      );
+      expect(afterRoars).toBeGreaterThan(beforeRoars);
+
+      // Verify Field Dossier monograph drawer opens, switches tabs, and closes cleanly
+      await page.locator('[data-action="dossier-toggle"]').click();
+      await expect(page.locator('#dossier-drawer')).toHaveClass(/open/);
+      await page.locator('[data-dossier-tab="voice"]').click();
+      await expect(page.locator('#dossier-heading')).toContainText('Infrasonic');
+      await page.locator('[data-action="dossier-close"]').click();
+      await expect(page.locator('#dossier-drawer')).not.toHaveClass(/open/);
 
       // Scroll to Chapter IV (sweeping tidal view) and click the water canvas to dispatch a Noctiluca ripple
       await scrollToProgress(page, 0.75);
@@ -184,7 +232,7 @@ test.describe('BAGH — Sundarbans Tideflat Nocturne E2E', () => {
             .__baghDebug.cursorRippleCount
       );
 
-      await page.mouse.click(Math.round(vp.width * 0.5), Math.round(vp.height * 0.62));
+      await page.mouse.click(Math.round(vp.width * 0.5), Math.round(vp.height * 0.78));
       await page.waitForTimeout(180);
 
       const afterRipples = await page.evaluate(
@@ -212,11 +260,6 @@ test.describe('BAGH — Sundarbans Tideflat Nocturne E2E', () => {
       await slowBtn.click();
       await expect(slowBtn).toHaveAttribute('aria-pressed', 'false');
 
-      if (vp.label === 'mobile') {
-        // Close mobile secondary drawer so bottom bar stays unobstructed
-        await page.locator('[data-action="mobile-tuning"]').click();
-      }
-
       const roamBtn = page.locator('[data-action="free-roam"]');
       await roamBtn.click();
       await expect(roamBtn).toHaveAttribute('aria-pressed', 'true');
@@ -226,6 +269,11 @@ test.describe('BAGH — Sundarbans Tideflat Nocturne E2E', () => {
           getComputedStyle(document.querySelector('#webgl-stage canvas')!).touchAction
         )
       ).toBe('none');
+
+      if (vp.label === 'mobile') {
+        // Close mobile secondary drawer so bottom bar stays unobstructed
+        await page.locator('[data-action="mobile-tuning"]').click();
+      }
 
       // Chapter rail click exits manual Free Roam cleanly without trapping the user
       await page.locator('[data-chapter-jump="1"]').click();
@@ -237,10 +285,12 @@ test.describe('BAGH — Sundarbans Tideflat Nocturne E2E', () => {
       ).toBe('pan-y');
 
       const soundBtn = page.locator('[data-action="sound"]');
+      // Sound may already be unlocked by the Roar click above — verify toggling both directions cleanly
+      const wasPressed = await soundBtn.getAttribute('aria-pressed');
       await soundBtn.click();
-      await expect(soundBtn).toHaveAttribute('aria-pressed', 'true');
+      await expect(soundBtn).toHaveAttribute('aria-pressed', wasPressed === 'true' ? 'false' : 'true');
       await soundBtn.click();
-      await expect(soundBtn).toHaveAttribute('aria-pressed', 'false');
+      await expect(soundBtn).toHaveAttribute('aria-pressed', wasPressed ?? 'false');
 
       // Test prefers-reduced-motion accessibility
       await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -249,6 +299,21 @@ test.describe('BAGH — Sundarbans Tideflat Nocturne E2E', () => {
           (window as unknown as { __baghDebug?: { reducedMotion: boolean } })
             .__baghDebug?.reducedMotion === true
       );
+
+      // A focused anatomy view should leave the tiger unobstructed.
+      await scrollToProgress(page, 0);
+      if (vp.label === 'mobile') await page.locator('[data-action="mobile-tuning"]').click();
+      await page.locator('[data-action="anatomy"]').click();
+      const pins = page.locator('#anatomy-pins-layer');
+      await expect(pins).toHaveClass(/active/);
+      const eyes = page.locator('[data-pin-id="eyes"]');
+      await eyes.focus();
+      await eyes.press('Enter');
+      await expect(page.locator('#chapter-title')).toHaveText('Tapetum Lucidum Eyes');
+      await expect(pins).not.toHaveClass(/active/);
+      await expect(page.locator('#dossier-drawer')).not.toHaveClass(/open/);
+      await page.locator('[data-action="resume-story"]').click();
+      await expect(pins).toHaveClass(/active/);
 
       expect(pageErrors).toEqual([]);
       expect(webglErrors).toEqual([]);

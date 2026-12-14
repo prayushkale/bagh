@@ -117,22 +117,21 @@ def main():
     public_glb = repo_root / "public" / "bengal_tiger.glb"
     scratch_sheet = repo_root / "scratch" / "tiger_contact_sheet.png"
 
-    print(f"[Modal] Dispatching Blender {BLENDER_VERSION} rigging & Cycles QA build on NVIDIA L4 GPU...")
-    # Try fast cloud fetch first; fall back to local cached bytes if CDN URL expired
-    try:
-        result = build_tiger_remote.remote(
-            worker_file.read_text(encoding="utf-8"),
-            raw_glb_url=DEFAULT_RAW_GLB_URL,
-            raw_glb_bytes=b"",
-        )
-    except Exception as exc:
-        if "URL_FETCH_FAILED" not in str(exc) or not local_raw_glb.exists():
-            raise
-        print(f"[Modal] Remote URL fetch failed ({exc}); uploading local cached {local_raw_glb}...")
+    print(f"[Modal] Dispatching Blender {BLENDER_VERSION} ferocious sculpt, rigging & Cycles QA build on NVIDIA L4 GPU...")
+    # Prefer local cached raw Hunyuan GLB directly so we never depend on expired CDN links or spend extra credits
+    if local_raw_glb.exists():
+        print(f"[Modal] Uploading local raw tiger mesh {local_raw_glb} ({local_raw_glb.stat().st_size / 1024:.1f} KB)...")
         result = build_tiger_remote.remote(
             worker_file.read_text(encoding="utf-8"),
             raw_glb_url="",
             raw_glb_bytes=local_raw_glb.read_bytes(),
+        )
+    else:
+        print(f"[Modal] Local raw mesh not found; fetching from {DEFAULT_RAW_GLB_URL}...")
+        result = build_tiger_remote.remote(
+            worker_file.read_text(encoding="utf-8"),
+            raw_glb_url=DEFAULT_RAW_GLB_URL,
+            raw_glb_bytes=b"",
         )
 
     public_glb.parent.mkdir(parents=True, exist_ok=True)

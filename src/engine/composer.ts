@@ -12,7 +12,7 @@ export interface ComposerBundle {
   bloomPass: UnrealBloomPass;
   gradePass: ShaderPass;
   setSize: (cssW: number, cssH: number, dpr: number) => void;
-  update: (simTime: number, fade: number, reducedMotion?: boolean) => void;
+  update: (simTime: number, fade: number, reducedMotion?: boolean, roarPulse?: number) => void;
 }
 
 export function createPostComposer(
@@ -33,8 +33,8 @@ export function createPostComposer(
   composer.addPass(renderPass);
   composer.addPass(mistPass);
 
-  // Tuned bloom: ignites saffron fur embers & cyan Noctiluca ripples without blowing out black stripe voids
-  const bloomPass = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.28, 0.30, 0.85);
+  // Tuned jewel-crisp bloom: only true fiery highlights, amber eyes, fireflies & splash crowns glow (never sky/water washout!)
+  const bloomPass = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.24, 0.38, 0.92);
   composer.addPass(bloomPass);
 
   const outputPass = new OutputPass();
@@ -47,6 +47,7 @@ export function createPostComposer(
       uRes: { value: new THREE.Vector2(1440, 900) },
       uFade: { value: 1 },
       uReducedMotion: { value: 0 },
+      uRoarPulse: { value: 0 },
     },
     vertexShader: FULLSCREEN_QUAD_VERT_GLSL,
     fragmentShader: FINAL_GRADE_FRAG_GLSL,
@@ -64,10 +65,11 @@ export function createPostComposer(
       (gradePass.uniforms.uRes.value as THREE.Vector2).set(cssW * dpr, cssH * dpr);
     },
 
-    update(simTime, fade, reducedMotion = false) {
+    update(simTime, fade, reducedMotion = false, roarPulse = 0) {
       gradePass.uniforms.uTime.value = simTime;
       gradePass.uniforms.uFade.value = fade;
       gradePass.uniforms.uReducedMotion.value = reducedMotion ? 1 : 0;
+      gradePass.uniforms.uRoarPulse.value = reducedMotion ? 0 : roarPulse;
     },
   };
 }

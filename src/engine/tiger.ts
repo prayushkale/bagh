@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { roarPose, ROAR_DURATION, type RoarTake } from './roar';
 import { createBreathMist } from './breath';
 import {
   analyzeQuadrupedGait,
@@ -10,6 +11,7 @@ import {
 import { clamp, lerp, smoothstep, type SharedUniforms } from './math';
 import {
   buildTigerFeatures,
+  type AlbedoPixels,
   ensureFxAttribute,
   traceSurfaceStrands,
 } from './streamlines';
@@ -29,8 +31,41 @@ export interface TigerCapsuleDef {
 }
 
 export interface TigerUpdateOptions {
+  roarTime?: number;
   speedScale?: number;
   breathIntensity?: number;
+}
+
+export type TigerHitZone = 'head' | 'flank' | 'paw';
+/** Reads the baked pelage texture's pixels once (null when the image cannot be drawn, e.g. headless tests). */
+function readAlbedoPixels(tex: THREE.Texture): AlbedoPixels | undefined {
+  const img = tex.image as CanvasImageSource & { width?: number; height?: number } | undefined;
+  if (!img || !img.width || !img.height || typeof document === 'undefined') return undefined;
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = img.width;
+    canvas.height = img.height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return undefined;
+    ctx.drawImage(img, 0, 0);
+    const { data } = ctx.getImageData(0, 0, img.width, img.height);
+    return { data, width: img.width, height: img.height };
+  } catch {
+    return undefined;
+  }
+}
+
+export type AnatomyPinId = 'skull' | 'eyes' | 'stripes' | 'paws' | 'voice';
+
+export interface TigerHitResult {
+  zone: TigerHitZone;
+  point: THREE.Vector3;
+}
+
+export interface TigerRoarState {
+  active: boolean;
+  progress: number;   // 0..1 while roaring, 0 at rest
+  intensity: number;  // 0..1 smooth roar visual peak
 }
 
 export interface TigerActor {
@@ -49,6 +84,11 @@ export interface TigerActor {
   animTime: () => number;
   update: (simTime: number, dt: number, opts?: TigerUpdateOptions) => void;
   lookAt: (target: THREE.Vector3, weight: number, simTime: number) => void;
+  triggerRoar: (roarTime: number, take?: RoarTake) => boolean;
+  roarState: () => TigerRoarState;
+  triggerPeltRipple: (worldHit: THREE.Vector3, simTime: number) => void;
+  hitTest: (raycaster: THREE.Raycaster) => TigerHitResult | null;
+  getAnatomyAnchors: () => Record<AnatomyPinId, THREE.Vector3>;
   ripples: (simTime: number, maxAge?: number, includePrewarm?: boolean) => RippleTuple[];
   consumeRecentTouchdowns: () => PawTouchdownEvent[];
 }
@@ -186,7 +226,13 @@ export async function loadBengalTiger(
     uGlint: { value: glints },
     uPulse: { value: new THREE.Vector4(9, 9, 9, 9) },
     uChest: { value: chestBindPos },
-    uWaterBounce: { value: 0.25 },
+    uWaterBounce: { value: 0.35 },
+    uRoarFlare: { value: 0.0 },
+    uBlink: { value: 0 },
+    uSnarl: { value: 0 },
+    uNose: { value: new THREE.Vector3() },
+    uEyes: { value: [] as THREE.Vector3[] },
+    uTouchRipple: { value: new THREE.Vector4(0, 0, 0, -1) },
   };
 
   // Map every bone to limb index (0: LF, 1: RF, 2: LH, 3: RH, -1: axial/tail)
@@ -254,6 +300,11 @@ export async function loadBengalTiger(
     shader.uniforms.uWorldReveal = sharedUniforms.uWorldReveal;
     shader.uniforms.uWaterBounce = tigerUniforms.uWaterBounce;
     shader.uniforms.uFade = sharedUniforms.uFade;
+    shader.uniforms.uRoarFlare = tigerUniforms.uRoarFlare;
+    shader.uniforms.uBlink = tigerUniforms.uBlink;
+    shader.uniforms.uSnarl = tigerUniforms.uSnarl;
+    shader.uniforms.uNose = tigerUniforms.uNose;
+    shader.uniforms.uEyes = tigerUniforms.uEyes;
     shader.vertexShader =
       VELVET_HULL_ON_BEFORE_COMPILE.vertPrefix +
       shader.vertexShader
@@ -288,18 +339,45 @@ export async function loadBengalTiger(
     mesh.geometry,
     headBoneIdx,
     pawBoneIndices,
-    pawBindPositions
+    pawBindPositions,
+    readAlbedoPixels(pelageMap)
   );
 
+  const noseZ = features.noseTip.z;
+  const noseY = features.noseTip.y;
+  tigerUniforms.uNose.value.copy(features.noseTip);
+  tigerUniforms.uEyes.value = features.eyeCenters;
+
+  // The exported ear weights reach all the way into both orbits (~30%).
+  // Transfer them to the skull before sampling fur, tapering at the ear roots.
+  const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+  const ears = [findBoneIndex('tiger_Ear_L'), findBoneIndex('tiger_Ear_R')];
+  for (let i = 0; i < position.count; i++) {
+    const mask = smoothstep(noseZ - 0.29, noseZ - 0.15, position.getZ(i))
+      * (1 - smoothstep(noseY + 0.14, noseY + 0.21, position.getY(i)));
+    if (!mask) continue;
+    let headSlot = -1;
+    for (let k = 0; k < 4; k++) {
+      if (skinIndex.getComponent(i, k) === headBoneIdx) headSlot = k;
+    }
+    if (headSlot < 0) continue;
+    for (let k = 0; k < 4; k++) {
+      if (!ears.includes(skinIndex.getComponent(i, k))) continue;
+      const weight = skinWeight.getComponent(i, k);
+      skinWeight.setComponent(i, k, weight * (1 - mask));
+      skinWeight.setComponent(i, headSlot, skinWeight.getComponent(i, headSlot) + weight * mask);
+    }
+  }
+
   const earMaskFn = (x: number, y: number, z: number): number =>
-    smoothstep(1.03, 1.055, y) *
-    smoothstep(0.065, 0.095, Math.abs(x)) *
-    smoothstep(0.66, 0.72, z) *
-    (1 - smoothstep(0.82, 0.86, z));
+    smoothstep(noseY + 0.18, noseY + 0.22, y) *
+    smoothstep(0.085, 0.125, Math.abs(x)) *
+    smoothstep(noseZ - 0.36, noseZ - 0.28, z) *
+    (1 - smoothstep(noseZ - 0.16, noseZ - 0.10, z));
 
   const faceDensityScale = (_u: number, _v: number, _x: number, y: number, z: number): number => {
-    const headFactor = smoothstep(0.65, 0.88, z) * smoothstep(0.68, 0.80, y);
-    return 1.0 - 0.36 * headFactor;
+    const headFactor = smoothstep(noseZ - 0.36, noseZ - 0.12, z) * smoothstep(noseY - 0.20, noseY - 0.04, y);
+    return 1.0 - 0.38 * headFactor;
   };
 
   const bodyStrands = traceSurfaceStrands(mesh.geometry, upBind, rightBind, {
@@ -311,11 +389,11 @@ export async function loadBengalTiger(
     flow: {
       center: [
         features.noseTip.x,
-        features.noseTip.y + 0.008,
+        features.noseTip.y + 0.010,
         features.noseTip.z - 0.025,
       ], // Nose tip radial fur origin on muzzle
-      r0: 0.03,
-      r1: 0.24,
+      r0: 0.032,
+      r1: 0.28,
     },
     ear: earMaskFn,
   });
@@ -332,15 +410,17 @@ export async function loadBengalTiger(
       const py = pos.getY(i);
       const pz = pos.getZ(i);
       const isEar = earMaskFn(px, py, pz);
-      const isFace = smoothstep(0.78, 0.94, pz) * (1 - isEar);
+      const isFace = smoothstep(noseZ - 0.28, noseZ - 0.08, pz) * (1 - isEar);
       fx.setXY(i, isFace * 0.45, isEar);
 
       // Clear body fur dots directly covering the two raycast eye apertures so tapetum eyeshine stays razor-sharp
       const ec = px >= eyeMidX ? eyeL : eyeR;
-      const eyeD = Math.hypot((px - ec.x) / 0.020, (py - ec.y) / 0.016, (pz - ec.z) / 0.022);
-      if (eyeD < 1.0) {
-        sz.setX(i, 0);
-      }
+      const eyeD = Math.hypot((px - ec.x) / 0.032, (py - ec.y) / 0.021, (pz - ec.z) / 0.043);
+      const lipDist = Math.abs(py - noseY + 0.059 - 0.10 * (pz - noseZ));
+      const lip = smoothstep(noseZ - 0.14, noseZ - 0.075, pz)
+        * (1 - smoothstep(0.06, 0.092, Math.abs(px - features.noseTip.x)))
+        * (1 - smoothstep(0.004, 0.022, lipDist));
+      sz.setX(i, sz.getX(i) * smoothstep(0.78, 1.05, eyeD) * (1 - lip));
     }
   }
 
@@ -355,7 +435,6 @@ export async function loadBengalTiger(
       rim?: number;
       org?: number;
       hidden?: boolean;
-      shine?: number;
     }
   ): Record<string, THREE.IUniform> => {
     attachPhysiologyAttributes(geo);
@@ -372,7 +451,6 @@ export async function loadBengalTiger(
       uRim: { value: opts.rim ?? 1 },
       uOrg: { value: opts.org ?? 1 },
       uHidden: { value: opts.hidden ? 1 : 0 },
-      uShine: { value: opts.shine ?? 0 },
     };
     const pts = new THREE.Points(
       geo,
@@ -391,23 +469,15 @@ export async function loadBengalTiger(
     return uniforms;
   };
 
-  // Visible fur strands + subtle x-ray internal energy pass
-  addFurPointsPass(bodyStrands, { gain: 1.56, dot: 0.0042 });
-  addFurPointsPass(bodyStrands, { gain: 0.14, dot: 0.0036, hidden: true });
+  // Visible fur strands (vivid saffron fire without white face-bloom) + subtle x-ray internal energy pass
+  addFurPointsPass(bodyStrands, { gain: 1.44, dot: 0.0038 });
+  addFurPointsPass(bodyStrands, { gain: 0.14, dot: 0.0034, hidden: true });
 
-  // 3. Tapetum Lucidum Eyeshine, Whiskers, and Retractile Claw Accents
-  const eyeUniforms = addFurPointsPass(features.eyes, {
-    tex: 0,
-    gain: 1.68,
-    dot: 0.0024,
-    rim: 0,
-    org: 0,
-    shine: 1,
-  });
+  // 3. Whiskers and claw accents
   addFurPointsPass(features.whiskers, {
     tex: 0,
-    tint: 0.78,
-    gain: 1.85,
+    tint: 0.80,
+    gain: 2.15,
     dot: 0.0019,
     rim: 0,
     org: 0,
@@ -415,8 +485,8 @@ export async function loadBengalTiger(
   addFurPointsPass(features.pawAccents, {
     tex: 0,
     tint: 0.35,
-    gain: 2.25,
-    dot: 0.0020,
+    gain: 2.65,
+    dot: 0.0021,
     rim: 0,
     org: 0,
   });
@@ -481,13 +551,24 @@ export async function loadBengalTiger(
     { bonesA: [getBoneObj('Tail3')], bonesB: [getBoneObj('Tail5')], radius: 0.042, glow: 0.3, dy: 0 },
   ];
 
-  // Secondary procedural life references: breathing chest, ear swivels (flashing ocelli), blink, neck/head gaze
+  // Secondary procedural life references: breathing chest, ear swivels (flashing ocelli), blink, neck/head gaze, jaw roar
   const spine3Bone = getBoneObj('Spine3');
   const neckChain = [getBoneObj('Neck1'), getBoneObj('Neck2'), headObj];
+  const jawBone = getBoneObj('Jaw');
   const earBones = [getBoneObj('Ear_L'), getBoneObj('Ear_R')];
   const scapulaBones = [getBoneObj('L_Scapula'), getBoneObj('R_Scapula')];
   const savedNeckQuats = neckChain.map((b) => b.quaternion.clone());
   const savedScapWorld = scapulaBones.map(() => new THREE.Matrix4());
+  const pawBoneObjs = TIGER_PAW_BONES.map((name) => modelRoot.getObjectByName(name)!);
+
+  let roarTake: RoarTake = 0;
+  let roarPitch = 0;
+  let roarTension = 0;
+  let roarStartTime = -Infinity;
+  let curRoarProgress = 0;
+  let curRoarIntensity = 0;
+  let touchStartSimTime = -99;
+  const touchBindOrigin = new THREE.Vector3();
 
   // Cumulative animation clock & live time-dilation-safe touchdown ring buffer
   let cumAnimTime = 0;
@@ -519,7 +600,6 @@ export async function loadBengalTiger(
   const tmpPelvis = new THREE.Vector3();
   const tmpFwd = new THREE.Vector3(0, 0, 1);
   const tmpLookDelta = new THREE.Vector3();
-  const tmpEuler = new THREE.Euler();
   const tmpQ = new THREE.Quaternion();
   const tmpParentQ = new THREE.Quaternion();
 
@@ -557,24 +637,12 @@ export async function loadBengalTiger(
   actorGroup.updateMatrixWorld(true);
 
   const [eyeRBind, eyeLBind] = features.eyeCenters;
-  const headCenterBindWorld = new THREE.Vector3(
-    (eyeRBind.x + eyeLBind.x) * 0.5,
-    (eyeRBind.y + eyeLBind.y) * 0.5 - 0.015,
-    (eyeRBind.z + eyeLBind.z) * 0.5
-  ).applyMatrix4(bindToWorld);
-  const muzzleCenterBindWorld = new THREE.Vector3(
-    features.noseTip.x,
-    features.noseTip.y - 0.02,
-    features.noseTip.z + 0.018
-  ).applyMatrix4(bindToWorld);
-
-  const headCenterLocal = headObj.worldToLocal(headCenterBindWorld.clone());
-  const muzzleCenterLocal = headObj.worldToLocal(muzzleCenterBindWorld.clone());
-  const headOriginBind = headObj.getWorldPosition(new THREE.Vector3());
-  const headForwardLocal = headObj
-    .worldToLocal(headOriginBind.clone().add(new THREE.Vector3(0, 0, 1)))
-    .sub(headObj.worldToLocal(headOriginBind.clone()))
-    .normalize();
+  // Use the inverse bind transform, independent of the walk pose at frame zero.
+  const toHead = mesh.skeleton.boneInverses[headBoneIdx].clone().multiply(mesh.bindMatrix);
+  const headCenterLocal = eyeRBind.clone().lerp(eyeLBind, 0.5).applyMatrix4(toHead);
+  const muzzleCenterLocal = features.noseTip.clone().applyMatrix4(toHead);
+  const headForwardLocal = new THREE.Vector3(0, 0, 1).transformDirection(toHead);
+  const headRightInJawParent = new THREE.Vector3(1, 0, 0).transformDirection(toHead);
 
   let lastDz = 0;
   let lastBreathIntensity = 1.0;
@@ -606,6 +674,16 @@ export async function loadBengalTiger(
     breath.update(simTime, muz, tmpFwd, lastDz, lastBreathIntensity);
   };
 
+  const spine2Bone = getBoneObj('Spine2');
+  const hitSphere = new THREE.Sphere();
+  const hitPoint = new THREE.Vector3();
+  const tmpWorldToBind = new THREE.Matrix4();
+  const tmpJawQ = new THREE.Quaternion();
+  const tmpYawQ = new THREE.Quaternion();
+  const tmpPitchQ = new THREE.Quaternion();
+  const tmpPitchAxis = new THREE.Vector3();
+  const WORLD_UP = new THREE.Vector3(0, 1, 0);
+
   return {
     group: actorGroup,
     speed: gait.speed,
@@ -621,9 +699,89 @@ export async function loadBengalTiger(
     rootZAtAnimTime: (t: number) => gait.rootZ(t),
     animTime: () => cumAnimTime,
 
+    triggerRoar(roarTime: number, take: RoarTake = 0): boolean {
+      if (roarTime - roarStartTime < ROAR_DURATION) return false;
+      roarStartTime = roarTime;
+      roarTake = take;
+      return true;
+    },
+
+    roarState(): TigerRoarState {
+      return {
+        active: curRoarProgress > 0 && curRoarProgress < 1,
+        progress: curRoarProgress,
+        intensity: curRoarIntensity,
+      };
+    },
+
+    triggerPeltRipple(worldHit: THREE.Vector3, simTime: number): void {
+      // Convert hit point into approximate bind space relative to moving locomotionFrame
+      tmpWorldToBind.copy(locomotionFrame.matrixWorld).invert();
+      touchBindOrigin.copy(worldHit).applyMatrix4(tmpWorldToBind);
+      touchStartSimTime = simTime;
+    },
+
+    hitTest(raycaster: THREE.Raycaster): TigerHitResult | null {
+      // 1. Priority check: Ferocious head & muzzle sphere (largest hit priority for roar clicks!)
+      const hp = headWorldPos(tmpHead);
+      const mp = muzzleWorldPos(tmpMuzzle);
+      hitSphere.set(hp.clone().lerp(mp, 0.35), 0.34);
+      if (raycaster.ray.intersectSphere(hitSphere, hitPoint)) {
+        return { zone: 'head', point: hitPoint.clone() };
+      }
+
+      // 2. Muscular shoulders, ribcage & flanks
+      const cp = chestWorldPos(tmpChest);
+      const pp = pelvisWorldPos(tmpPelvis);
+      const mid = spine2Bone.getWorldPosition(new THREE.Vector3());
+      for (const [center, rad] of [
+        [cp, 0.36],
+        [mid, 0.34],
+        [pp, 0.32],
+      ] as const) {
+        hitSphere.set(center, rad);
+        if (raycaster.ray.intersectSphere(hitSphere, hitPoint)) {
+          return { zone: 'flank', point: hitPoint.clone() };
+        }
+      }
+
+      // 3. Paws
+      for (const pb of pawBoneObjs) {
+        pb.getWorldPosition(tmpLookDelta);
+        hitSphere.set(tmpLookDelta, 0.18);
+        if (raycaster.ray.intersectSphere(hitSphere, hitPoint)) {
+          return { zone: 'paw', point: hitPoint.clone() };
+        }
+      }
+      return null;
+    },
+
+    getAnatomyAnchors(): Record<AnatomyPinId, THREE.Vector3> {
+      const hp = headWorldPos(new THREE.Vector3());
+      const mp = muzzleWorldPos(new THREE.Vector3());
+      const cp = chestWorldPos(new THREE.Vector3());
+      const sp2 = spine2Bone.getWorldPosition(new THREE.Vector3());
+      const paw0 = pawBoneObjs[0].getWorldPosition(new THREE.Vector3());
+      return {
+        skull: hp.clone().add(new THREE.Vector3(0, 0.14, 0.04)),
+        eyes: hp.clone().add(new THREE.Vector3(0.08, 0.02, 0.06)),
+        stripes: sp2.clone().add(new THREE.Vector3(0.18, 0.08, 0.0)),
+        paws: paw0.clone().add(new THREE.Vector3(0, 0.06, 0.06)),
+        voice: mp.clone().lerp(cp, 0.38).add(new THREE.Vector3(0, -0.06, 0.06)),
+      };
+    },
+
     update(simTime: number, dt: number, opts: TigerUpdateOptions = {}) {
-      const speedScale = clamp(opts.speedScale ?? 1.0, 0.05, 2.5);
-      const breathIntensity = opts.breathIntensity ?? 1.0;
+      const roar = roarPose((opts.roarTime ?? simTime) - roarStartTime, roarTake);
+      roarPitch = roar.pitch;
+      roarTension = roar.tension;
+      curRoarProgress = roar.progress;
+      curRoarIntensity = roar.intensity;
+
+      // During a roar, tiger slows briefly into a thunderous planted power-stride!
+      const roarPaceMul = 1.0 - 0.68 * roar.tension;
+      const speedScale = clamp((opts.speedScale ?? 1.0) * roarPaceMul, 0.05, 2.5);
+      const breathIntensity = (opts.breathIntensity ?? 1.0) * (1 - 0.78 * roar.tension);
       const stepDt = dt > 0 ? dt : Math.max(0, simTime - lastSimTime);
       lastSimTime = simTime;
 
@@ -634,7 +792,8 @@ export async function loadBengalTiger(
       const dz = currentRootZ - prevZ;
 
       // Detect exact paw touchdowns crossed during [prevAnim, cumAnimTime]
-      if (cumAnimTime > prevAnim) {
+      // Skip burst detection on abnormal seek/resume spikes (> 0.25s) so audio never double-triggers
+      if (cumAnimTime > prevAnim && stepDt <= 0.25) {
         const cStart = Math.floor(prevAnim / gait.duration);
         const cEnd = Math.floor(cumAnimTime / gait.duration) + 1;
         for (const paw of gait.paws) {
@@ -666,26 +825,57 @@ export async function loadBengalTiger(
       locomotionFrame.position.set(0, -gait.groundY, currentRootZ);
       mixer.setTime(cumAnimTime % gait.duration);
 
-      // Secondary life: ribcage breathing expansion, independent ear flicks (flashing white ocelli), slow blink
-      const breathScale = 1 + 0.022 * Math.sin((simTime * Math.PI * 2) / BREATH_PERIOD_SEC);
+      // Secondary life: ribcage breathing expansion (heaving deeper during roar!), aggressive ear pinning, jaw roar drop!
+      const breathScale =
+        1 +
+        0.022 * Math.sin((simTime * Math.PI * 2) / BREATH_PERIOD_SEC) +
+        0.025 * roar.tension + 0.014 * roar.intensity;
       spine3Bone.scale.setScalar(breathScale);
       neckChain[0].scale.setScalar(1 / breathScale);
 
       earBones.forEach((eb, idx) => {
         const flick = (idx === 0 ? 1 : -1) * 0.34 * evalEarFlick(simTime, idx);
+        const roarPin = roar.tension * 0.42;
         if (Math.abs(flick) > 1e-4) {
           eb.rotateY(flick);
         }
+        if (roarPin > 0.005) {
+          eb.rotateX(-roarPin * 0.72);
+          eb.rotateZ((idx === 0 ? -1 : 1) * roarPin * 0.55);
+        }
       });
 
-      eyeUniforms.uGain.value = 1.75 * (1 - 0.92 * evalSlowBlink(simTime));
+      // Open anatomical split-mouth jaw cleanly around skull's local hinge axis to reveal sculpted oral cavity & fangs!
+      if (roar.jawOpen > 0.005) {
+        const dropAngle = 0.74 * roar.jawOpen;
+        tmpJawQ.setFromAxisAngle(headRightInJawParent, dropAngle);
+        jawBone.quaternion.premultiply(tmpJawQ);
+      }
+
+      tigerUniforms.uBlink.value = evalSlowBlink(simTime) * (1 - roar.tension);
+      tigerUniforms.uSnarl.value = 0.32 * roar.tension + 0.68 * roar.jawOpen;
+      tigerUniforms.uRoarFlare.value = roar.intensity;
+
+      // Update interactive pelt touch ripple uniform
+      const touchAge = simTime - touchStartSimTime;
+      if (touchAge >= 0 && touchAge < 1.9) {
+        tigerUniforms.uTouchRipple.value.set(
+          touchBindOrigin.x,
+          touchBindOrigin.y,
+          touchBindOrigin.z,
+          touchAge
+        );
+      } else {
+        tigerUniforms.uTouchRipple.value.w = -1;
+      }
+
       actorGroup.updateMatrixWorld(true);
 
       // Save base animation neck quaternions prior to lookAt override
       neckChain.forEach((b, i) => savedNeckQuats[i].copy(b.quaternion));
 
       // Update per-paw shockwave age uPulse & Noctiluca water underbelly bounce glow
-      let bounceGlow = 0.16;
+      let bounceGlow = 0.28 + 0.55 * roar.intensity;
       for (let pIdx = 0; pIdx < 4; pIdx++) {
         let latestAge = 9.0;
         for (let i = touchdownHistory.length - 1; i >= 0; i--) {
@@ -696,9 +886,9 @@ export async function loadBengalTiger(
           }
         }
         tigerUniforms.uPulse.value.setComponent(pIdx, latestAge);
-        bounceGlow += 0.42 * Math.exp(-latestAge * 1.65) * (pIdx < 2 ? 1.0 : 0.74);
+        bounceGlow += 0.48 * Math.exp(-latestAge * 1.65) * (pIdx < 2 ? 1.0 : 0.74);
       }
-      tigerUniforms.uWaterBounce.value = Math.min(bounceGlow, 1.35);
+      tigerUniforms.uWaterBounce.value = Math.min(bounceGlow, 1.65);
 
       // Update muzzle breath-mist
       lastDz = dz;
@@ -712,25 +902,48 @@ export async function loadBengalTiger(
       actorGroup.updateMatrixWorld(true);
       scapulaBones.forEach((sb, i) => savedScapWorld[i].copy(sb.matrixWorld));
 
+      // Measure actual LIVE world-space head forward axis & eye midpoint after walk animation!
       const hw = headWorldPos();
+      tmpFwd.copy(headForwardLocal).transformDirection(headObj.matrixWorld).normalize();
       tmpLookDelta.subVectors(target, hw);
-      const [idleYaw, idlePitch] = idleGazeOffset(simTime);
 
-      const targetYaw = clamp(Math.atan2(tmpLookDelta.x, Math.max(tmpLookDelta.z, 0.12)), -0.68, 0.68);
-      const targetPitch = clamp(
-        -0.58 * Math.atan2(tmpLookDelta.y, Math.max(Math.hypot(tmpLookDelta.x, tmpLookDelta.z), 0.15)),
-        -0.26,
-        0.26
+      const curYaw = Math.atan2(tmpFwd.x, tmpFwd.z);
+      const curPitch = Math.atan2(tmpFwd.y, Math.max(Math.hypot(tmpFwd.x, tmpFwd.z), 1e-4));
+
+      const desiredYaw = Math.atan2(tmpLookDelta.x, tmpLookDelta.z);
+      const desiredPitch = Math.atan2(
+        tmpLookDelta.y,
+        Math.max(Math.hypot(tmpLookDelta.x, tmpLookDelta.z), 0.12)
       );
 
-      const w = clamp(weight, 0, 1);
-      const yaw = lerp(idleYaw, targetYaw, w);
-      const pitch = lerp(idlePitch, targetPitch, w);
-      const weights = [0.28, 0.32, 0.40];
+      // Exact shortest-arc yaw/pitch delta needed to aim eyes dead-center onto target
+      const rawDeltaYaw = Math.atan2(
+        Math.sin(desiredYaw - curYaw),
+        Math.cos(desiredYaw - curYaw)
+      );
+      const targetDeltaYaw = clamp(rawDeltaYaw, -0.78, 0.78);
+      // Full 1.0x pitch compensation so eyes lock straight into viewer height (never staring over camera!)
+      const targetDeltaPitch = clamp(desiredPitch - curPitch, -0.36, 0.36);
+
+      // Eliminate idleGazeOffset drift cleanly whenever Eye Contact is active (w >= 0.85)
+      const [idleYaw, idlePitch] = idleGazeOffset(simTime);
+      const w = clamp(Math.max(weight, roarTension * 0.86), 0, 1);
+      const idleScale = smoothstep(0.85, 0.15, w);
+
+      // Subtle aggressive head challenge lift during a roar (+pitch upward = negative X rotation)
+      const deltaYaw = idleYaw * idleScale + targetDeltaYaw * w;
+      const deltaPitch = idlePitch * idleScale + targetDeltaPitch * w + roarPitch;
+      const weights = [0.24, 0.30, 0.46];
+
+      // Yaw around world +Y, pitch around yawed horizontal right axis so gaze tracks cleanly without head roll!
+      const yawMid = curYaw + deltaYaw * 0.65;
+      tmpPitchAxis.set(Math.cos(yawMid), 0, -Math.sin(yawMid)).normalize();
 
       neckChain.forEach((bone, idx) => {
         const share = weights[idx];
-        tmpQ.setFromEuler(tmpEuler.set(pitch * share, yaw * share, 0, 'YXZ'));
+        tmpYawQ.setFromAxisAngle(WORLD_UP, deltaYaw * share);
+        tmpPitchQ.setFromAxisAngle(tmpPitchAxis, -deltaPitch * share);
+        tmpQ.copy(tmpPitchQ).multiply(tmpYawQ);
         if (bone.parent) {
           bone.parent.updateWorldMatrix(true, false);
           bone.parent.getWorldQuaternion(tmpParentQ);

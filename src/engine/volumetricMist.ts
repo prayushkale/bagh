@@ -17,7 +17,7 @@ import {
 export interface MistController {
   pass: Pass;
   wakeEmbers: THREE.Points;
-  update: (simTime: number, ripples: ReadonlyArray<RippleTuple>, wakeOn?: number) => void;
+  update: (simTime: number, ripples: ReadonlyArray<RippleTuple>, wakeOn?: number, roarFlare?: number) => void;
   dispose: () => void;
 }
 
@@ -120,6 +120,7 @@ export function createVolumetricMistPass(
     uTigerZ: { value: 0 },
     uFrame: { value: 0 },
     uWorldReveal: shared.uWorldReveal,
+    uRoarFlare: { value: 0 },
     uCapA: { value: capA },
     uCapB: { value: capB },
     uTd: { value: tdVecs },
@@ -197,7 +198,8 @@ export function createVolumetricMistPass(
     pass,
     wakeEmbers,
 
-    update(simTime, ripples, wakeOn = 1.0) {
+    update(simTime, ripples, wakeOn = 1.0, roarFlare = 0.0) {
+      marchUniforms.uRoarFlare.value = roarFlare;
       // 1. Sync 9 live anatomical bone capsules
       for (let i = 0; i < MIST_CAPSULE_COUNT; i++) {
         const cap = tiger.capsules[i];
